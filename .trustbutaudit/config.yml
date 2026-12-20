@@ -1,0 +1,7 @@
+# trustbutaudit scans its own code on every push (see .github/workflows/ci.yml).
+# samples/ and tests/ hold planted secrets and unsafe code on purpose,
+# so they are left out; everything else is checked.
+fail_on: high
+exclude:
+  - "samples/**"
+  - "tests/**"

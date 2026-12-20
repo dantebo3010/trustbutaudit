@@ -65,7 +65,10 @@ def cache_dir() -> Path:
 
 
 def default_fetch(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=120) as response:
+    if not url.startswith("https://"):
+        raise ValueError(f"refusing to download from a non-https address: {url}")
+    # Only https is allowed above, so file: and custom schemes cannot reach urlopen.
+    with urllib.request.urlopen(url, timeout=120) as response:  # nosec B310
         data: bytes = response.read()
     return data
 

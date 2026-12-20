@@ -178,3 +178,11 @@ def test_real_lock_loads_from_package() -> None:
     og = lock["opengrep"]["platforms"]["linux-x86_64"]
     assert og["sha256"] == "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74"
     assert og["archive"] == "none"
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "http://example.com/x", "ftp://x/y"])
+def test_default_fetch_refuses_non_https(url: str) -> None:
+    from trustbutaudit.toolchain import default_fetch
+
+    with pytest.raises(ValueError, match="non-https"):
+        default_fetch(url)
