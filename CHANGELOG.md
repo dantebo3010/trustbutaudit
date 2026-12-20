@@ -12,3 +12,5 @@ First release.
 - Terminal and JSON reports; `.trustbutaudit/config.yml`; `tools`, `explain`, `doctor` commands.
 - A scanned repository's own scanner settings files are ignored, so they cannot hide findings.
 - Fingerprints never contain a secret or the text of a flagged line.
+- The secret scan skips generated and installed folders (`__pycache__`, `.venv`, `node_modules` and similar) but still covers `tests/`.
+- `trustbutaudit --version`.
