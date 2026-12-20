@@ -37,9 +37,9 @@ names:
   longitude: {category: location, confidence: medium}
   ip: {category: location, confidence: medium}
   gps: {category: location, confidence: medium}
-  guardian: {category: child, confidence: medium}
-  parent: {category: child, confidence: medium}
-  minor: {category: child, confidence: medium}
+  guardian: {category: child, confidence: low, person_class_only: true}
+  parent: {category: child, confidence: low, person_class_only: true}
+  minor: {category: child, confidence: low, person_class_only: true}
   child: {category: child, confidence: medium}
-block_words: [template, model, type, format, field, regex]
+block_words: [template, model, type, format, field, regex, id, version, zoom, status, count, color, offset]
 person_classes: [user, customer, patient, employee, student, person, member, client]

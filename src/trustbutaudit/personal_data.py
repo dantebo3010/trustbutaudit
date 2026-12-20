@@ -149,7 +149,7 @@ def _python_files(root: Path, exclude: list[str]) -> list[tuple[Path, str]]:
 def _scan_file(
     path: Path, rel: str, vocab: dict[str, Any], extra: dict[str, str], ignore: set[str]
 ) -> list[PersonalField]:
-    tree = ast.parse(path.read_bytes().decode("utf-8"))
+    tree = ast.parse(path.read_bytes())
     found: list[PersonalField] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.ClassDef) or not _is_model(node):
@@ -183,7 +183,10 @@ def build_index(
             index.fields.extend(_scan_file(path, rel, vocab, extra, ignore))
         except UnicodeDecodeError:
             index.not_parsed.append((rel, "not utf-8"))
-        except (SyntaxError, ValueError, RecursionError, MemoryError):
+        except SyntaxError as err:
+            decode_failed = "codec" in str(err.msg) or "unicode" in str(err.msg)
+            index.not_parsed.append((rel, "not utf-8" if decode_failed else "syntax error"))
+        except (ValueError, RecursionError, MemoryError):
             index.not_parsed.append((rel, "syntax error"))
         except OSError:
             index.not_parsed.append((rel, "unreadable"))

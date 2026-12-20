@@ -140,3 +140,43 @@ def test_skips_tests_migrations_and_venvs(tmp_path):
 def test_never_imports_scanned_code(tmp_path):
     (tmp_path / "boom.py").write_text("raise SystemExit('imported!')\nclass User:\n    email = 1\n")
     build_index(tmp_path, V, {}, set(), [])
+
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "pan_zoom",
+        "pan_offset",
+        "minor_version",
+        "parent_id",
+        "account_id",
+        "account_status",
+        "card_color",
+        "location_id",
+        "ip_version",
+        "account_type",
+        "card_template",
+    ],
+)
+def test_common_code_is_not_flagged(field):
+    assert match_field("Category", field, V) is None
+
+
+def test_intended_matches_are_pinned():
+    assert match_field("Category", "ip_address", V)[0] == "location"
+    assert match_field("Customer", "parent_name", V) == ("child", "low")
+    assert match_field("Category", "parent_name", V) is None
+    assert match_field("Customer", "pan", V)[0] == "government_id"
+    assert match_field("Customer", "account_number", V)[0] == "financial"
+
+
+def test_bom_and_coding_cookie_files_parse(tmp_path):
+    (tmp_path / "bom.py").write_bytes(b"\xef\xbb\xbf" + MODEL_WITH_EMAIL.encode())
+    (tmp_path / "cookie.py").write_bytes(
+        b"# -*- coding: latin-1 -*-\n# \xe9\n" + MODEL_WITH_EMAIL.encode()
+    )
+    idx = build_index(tmp_path, V, {}, set(), [])
+    assert idx.not_parsed == [] and len(idx.fields) == 2
