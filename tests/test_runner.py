@@ -147,7 +147,7 @@ def test_scanner_runs_in_its_own_folder(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.chdir(tmp_path)
     fake = Fake("cwd")
     run_all([(fake, tool)], tmp_path)
-    assert json.loads(fake.raws[0])["cwd"] == str(fake.out_dirs[0])
+    assert Path(json.loads(fake.raws[0])["cwd"]).resolve() == Path(fake.out_dirs[0]).resolve()
 
 
 def test_stderr_detail_hides_token_like_text(tmp_path: Path) -> None:
