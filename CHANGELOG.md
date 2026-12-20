@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may change the baseline or config format.
 
+## 0.1.1 (2026-12-20)
+
+- Clearer project description and README opening: the problem it solves, who it is for, and why to use it.
+- README states that privacy checks learn personal fields from Django models, Pydantic models and dataclasses.
+
 ## 0.1.0 (2026-12-20)
 
 First release.

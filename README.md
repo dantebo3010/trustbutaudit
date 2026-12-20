@@ -1,12 +1,67 @@
 # trustbutaudit
 
+**Find the security and privacy mistakes in your code before your users do.**
+
 [![CI](https://github.com/sudheerprince/trustbutaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/sudheerprince/trustbutaudit/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/trustbutaudit)](https://pypi.org/project/trustbutaudit/)
 
 **Status: early development (0.1). Core works, more checks coming.** Contributions are welcome: see [good first issues](https://github.com/sudheerprince/trustbutaudit/labels/good%20first%20issue).
 
+## The problem
+
+Most apps hold customer data, and more of them now send text to AI models like ChatGPT or Claude. Small mistakes slip in easily:
+
+- An API key gets committed to the repo.
+- A package with a known security hole stays in `requirements.txt`.
+- A customer's phone number or email ends up in the logs.
+- A new AI feature sends customer details to an outside AI company, and nobody decided that on purpose.
+
+Each one is cheap to fix while you write the code, and expensive after release: a leaked key, a data breach, or hard questions under privacy laws like India's DPDP Act or Europe's GDPR.
+
 ## What it does
 
-A command line tool that checks a code repository while it is being built or changed. Today it looks for:
+Run one command on your project:
+
+```
+pip install trustbutaudit
+trustbutaudit tools install
+trustbutaudit scan .
+```
+
+It checks for all four mistakes above and gives you one report, with the file, the line, and how to fix it:
+
+```
+HIGH      Personal data may reach an external AI model app.py:18  PD002
+          Personal data reaches an external AI model. Is it needed, and is it covered by your notice, lawful basis and vendor contract?
+          Path: app.py:20 reads Customer.phone
+          Path: app.py:18 passed to client.chat.completions.create
+          Fix: Send only what the model needs: mask or drop personal fields, or list your masking function in sanitizers.
+```
+
+## Who it is for
+
+| You are | It helps you |
+|---|---|
+| A solo developer | Catch serious mistakes before launch |
+| A small business without security staff | Get a short list of what to fix first |
+| A larger company | Stop new issues in pull requests without fixing the whole backlog first |
+| A team adding AI to a live system | See what personal data the new feature sends to a model |
+| An agency or consultant | Give a client a repeatable first review |
+| A student or new contributor | Learn from real findings, and add checks |
+
+Each case is worked through in [docs/use-cases.md](https://github.com/sudheerprince/trustbutaudit/blob/main/docs/use-cases.md). Some of them need parts that are still planned.
+
+## Why use it
+
+- **One command, one report**, instead of setting up and reading four tools.
+- **Works on existing projects:** record today's findings once, and after that only new problems fail your build.
+- **Safe by design:** scanners are verified before they run, and reports never show your secrets.
+- **Honest:** it flags points for a person to review. No "compliance score", and it is not legal advice.
+
+Privacy checks currently work on Python apps that describe their data with Django models, Pydantic models or dataclasses.
+
+## What it checks today
+
+Today it looks for:
 
 - secrets left in code (Gitleaks)
 - packages with known vulnerabilities, and risky Dockerfile and other configuration (Trivy)
@@ -132,19 +187,6 @@ Other commands:
 - `trustbutaudit scan --format json` writes a JSON report.
 - `trustbutaudit explain PD001` says what a check finds and how to fix it.
 - `trustbutaudit doctor` says what is installed and what would not be checked.
-
-## Who it helps
-
-| You are | It helps you |
-|---|---|
-| A solo developer | Catch serious mistakes before launch |
-| A small business without security staff | Get a short list of what to fix first |
-| A larger company | Stop new issues in pull requests without fixing the whole backlog first |
-| A team adding AI to a live system | See what personal data the new feature sends to a model |
-| An agency or consultant | Give a client a repeatable first review |
-| A student or new contributor | Learn from real findings, and add checks |
-
-Each case is worked through in [docs/use-cases.md](https://github.com/sudheerprince/trustbutaudit/blob/main/docs/use-cases.md). Some of them need parts that are still planned.
 
 ## Principles
 
