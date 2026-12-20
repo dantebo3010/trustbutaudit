@@ -7,6 +7,7 @@ reads them.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -165,3 +166,61 @@ def test_no_symlink_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     (err,) = result.errors
     assert err.kind == "crashed"
     assert "could not isolate the scan from the repository's ignore file" in err.detail
+
+
+SKIPPED = (
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".tox",
+    ".nox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "node_modules",
+    ".git",
+)
+
+
+def _generated_config(tmp_path: Path, out: Path | None = None) -> str:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    out = out or tmp_path / "out"
+    out.mkdir(parents=True)
+    tool = ToolInfo("gitleaks", Path("/bin/gitleaks"), "8.30.1", False)
+    args = GitleaksAdapter().command(tool, repo, out)
+    return Path(args[args.index("--config") + 1]).read_text()
+
+
+def test_config_keeps_default_rules_and_skips_generated_folders(tmp_path: Path) -> None:
+    text = _generated_config(tmp_path)
+    assert "useDefault = true" in text
+    assert "[[allowlists]]" in text
+    for name in SKIPPED:
+        assert re.escape(name) in text
+    assert "pyc" in text
+    assert "tests" not in SKIPPED
+
+
+def test_skip_patterns_match_whole_segments_below_the_scan_root_only(tmp_path: Path) -> None:
+    text = _generated_config(tmp_path)
+    patterns = [m.group(1) for m in re.finditer(r"'''(.*?)'''", text, re.DOTALL)]
+    assert patterns
+    root = f"{tmp_path / 'out'}/src/"
+
+    def skipped(rel: str) -> bool:
+        return any(re.search(p, root + rel) for p in patterns)
+
+    for rel in ("pkg/__pycache__/x.pyc", ".venv/lib/a.py", "a/node_modules/m/i.js", "x.pyc"):
+        assert skipped(rel), rel
+    for rel in ("tests/test_a.py", "pkg/app.py", "pkg/venvx/b.py", "pkg/my_venv/c.py"):
+        assert not skipped(rel), rel
+
+
+def test_a_venv_folder_above_the_scan_root_does_not_hide_the_scan(tmp_path: Path) -> None:
+    out = tmp_path / "venv" / "node_modules" / "out"
+    text = _generated_config(tmp_path, out)
+    patterns = [m.group(1) for m in re.finditer(r"'''(.*?)'''", text, re.DOTALL)]
+    assert patterns
+    assert not any(re.search(p, f"{out}/src/pkg/app.py") for p in patterns)
+    assert any(re.search(p, f"{out}/src/.venv/a.py") for p in patterns)

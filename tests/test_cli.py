@@ -759,6 +759,26 @@ def test_real_gitleaks_finds_a_fake_key(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
+def test_real_gitleaks_skips_generated_folders_but_not_tests(tmp_path: Path) -> None:
+    tool = _real_tool("gitleaks")
+    if tool is None:
+        scanner_missing("gitleaks is not installed (trustbutaudit tools install)")
+    secret = 'aws_access_key_id = "AKIA' + "QWERTYUIOPASDFGH" + '"\n'
+    skipped = ("pkg/__pycache__/x.pyc", ".venv/lib/a.py", "node_modules/m/i.js")
+    kept = ("tests/test_a.py", "pkg/app.py")
+    for rel in (*skipped, *kept):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(secret)
+    r = run_scan(
+        tmp_path,
+        Config(),
+        opts(tmp_path, [GitleaksAdapter()], tools={"gitleaks": tool}, only={"secrets"}),
+    )
+    assert r.errors == []
+    assert {f.location.path for f in r.findings} == set(kept)
+
+
+@pytest.mark.integration
 def test_real_trivy_offline_runs_or_says_why(tmp_path: Path) -> None:
     tool = _real_tool("trivy")
     if tool is None:

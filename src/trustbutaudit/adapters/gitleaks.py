@@ -18,7 +18,12 @@ secret), and `<source>/.gitleaksignore` is always loaded, whatever
 `--gitleaks-ignore-path` says. So `command`:
 
 * writes `[extend] useDefault = true` to `<out_dir>/gitleaks.toml` and passes
-  `--config` (this also beats the GITLEAKS_CONFIG variables);
+  `--config` (this also beats the GITLEAKS_CONFIG variables). The same file
+  holds one `[[allowlists]]` with `paths` that skip generated and installed
+  folders (`SKIPPED_DIRS`, such as `__pycache__`, `.venv`, `node_modules`,
+  `.git`) as a whole path segment at any depth, and `*.pyc` files. Nothing
+  else is skipped (`tests/` is scanned) and the user `exclude` setting is
+  not applied. Syntax checked against Gitleaks 8.30.1;
 * passes `--gitleaks-ignore-path <out_dir>/gitleaksignore`, an empty file;
 * scans through a symlink `<out_dir>/src -> <target>` (given with a trailing
   separator, which Gitleaks needs to enter a symlinked root). Ignore entries
@@ -36,6 +41,7 @@ line numbers. The `Secret` and `Match` fields are never read.
 
 import json
 import os
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -59,7 +65,43 @@ def _relative(file: str, target: Path) -> str:
     return path.as_posix()
 
 
-DEFAULT_RULES = "[extend]\nuseDefault = true\n"
+# Generated or installed folders, skipped as a whole path segment at any depth.
+# `tests/` is deliberately not here: the secret scan covers tests.
+SKIPPED_DIRS = (
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".tox",
+    ".nox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "node_modules",
+    ".git",
+)
+
+
+def _config(root: str) -> str:
+    """Default rules plus a path allowlist for generated folders.
+
+    Gitleaks matches the allowlist regexes against the whole path it was
+    given, so they are anchored on `root` (our `<out_dir>/src/` symlink): a
+    folder called `venv` above the scan root must not hide the whole scan.
+    TOML literal strings need no escaping of the backslashes.
+    """
+    names = "|".join(re.escape(n) for n in SKIPPED_DIRS)
+    base = re.escape(root)
+    q = "'''"
+    return (
+        "[extend]\n"
+        "useDefault = true\n\n"
+        "[[allowlists]]\n"
+        'description = "generated and installed folders"\n'
+        "paths = [\n"
+        f"  {q}^{base}(.*/)?({names})(/|$){q},\n"
+        f"  {q}^{base}.*\\.pyc${q},\n"
+        "]\n"
+    )
 
 
 class GitleaksAdapter:
@@ -73,7 +115,7 @@ class GitleaksAdapter:
 
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
         config = out_dir / "gitleaks.toml"
-        config.write_text(DEFAULT_RULES, encoding="utf-8")
+        config.write_text(_config(str(out_dir / "src") + os.sep), encoding="utf-8")
         ignore = out_dir / "gitleaksignore"
         ignore.write_text("", encoding="utf-8")
         link = out_dir / "src"

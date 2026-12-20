@@ -306,6 +306,7 @@ These confidence levels are starting guesses. Measurement replaces them (section
 
 For the builder:
 - Our checks skip `tests/`, `migrations/` and virtual environments by default. The secret scan does not skip tests.
+- The secret scan skips only generated and installed folders, matched as a whole path segment at any depth: `__pycache__`, `.venv`, `venv`, `.tox`, `.nox`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `node_modules`, `.git`, plus `*.pyc` files. It is a Gitleaks path allowlist in the generated `gitleaks.toml`, anchored on the scan root; the user `exclude` setting is still not applied to it.
 - Masking functions are listed in the config as `sanitizers`. Passing through one stops the flow.
 - **PD002 and PD003 ask a question; they do not accuse.** For example: "Personal data reaches an external AI model. Is it needed, and is it covered by your notice, lawful basis and vendor contract?"
 

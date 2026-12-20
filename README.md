@@ -158,6 +158,7 @@ Each case is worked through in [docs/use-cases.md](docs/use-cases.md). Some of t
 - A field named like `blood_type` is not flagged, because `type` is a block word. List it under `personal_data.add` to have it checked.
 - `TRIVY_*` environment variables set by whoever runs the scan are still obeyed.
 - Two advisories for the same package in one lockfile, or the same misconfiguration twice in one file, share a fingerprint, so accepting one accepts both.
+- The secret scan skips generated and installed folders (`__pycache__`, `.venv`, `venv`, `.tox`, `.nox`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `node_modules`, `.git`) and `.pyc` files, at any depth. A secret committed inside one of them is not reported. `tests/` is scanned.
 - Isolation from a repository's own scanner settings is tested on Linux and macOS only.
 - Bandit findings are told apart by their order inside a function, not by the line's text, so a secret on the line never reaches the baseline. Adding an earlier finding of the same check to that function can make a later accepted one show as new.
 
