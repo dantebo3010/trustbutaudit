@@ -154,3 +154,41 @@ def test_baseline_survives_a_second_scanner_firing_and_stopping() -> None:
     # And with only the secret firing.
     r = apply_baseline([secret], saved, {}, TODAY, set(), lambda e: scanner_for_id(e.id))
     assert [f.status for f in r.findings] == ["accepted"] and r.fixed == []
+
+
+def test_overlapping_entries_are_all_matched_never_falsely_fixed() -> None:
+    secret, bandit = _secret_and_bandit()
+    merged = merge([secret, bandit])
+    entries = [
+        BaselineEntry("v1:b", "BANDIT-B105", "support/views.py", "r"),
+        BaselineEntry("v1:s", "SECRET", "support/views.py", "r", aliases=["v1:b"]),
+    ]
+    for order in (entries, entries[::-1]):
+        base = Baseline(1, {}, list(order))
+        for found in (merged, [bandit]):
+            r = apply_baseline(found, base, {}, TODAY, set(), lambda e: scanner_for_id(e.id))
+            assert r.fixed == []
+            assert [f.status for f in r.findings] == ["accepted"]
+
+
+def test_overlap_status_expired_only_when_no_live_entry() -> None:
+    secret, bandit = _secret_and_bandit()
+    merged = merge([secret, bandit])
+    old = date(2026, 1, 1)
+    both = [
+        BaselineEntry("v1:b", "BANDIT-B105", "p", "r", expires=old),
+        BaselineEntry("v1:s", "SECRET", "p", "r", aliases=["v1:b"]),
+    ]
+    r = apply_baseline(merged, Baseline(1, {}, both), {}, TODAY, set(), lambda e: "x")
+    assert r.findings[0].status == "accepted"
+    both[1].expires = old
+    r = apply_baseline(merged, Baseline(1, {}, both), {}, TODAY, set(), lambda e: "x")
+    assert r.findings[0].status == "expired"
+
+
+def test_accept_on_merged_finding_replaces_old_bandit_entry() -> None:
+    secret, bandit = _secret_and_bandit()
+    merged = merge([secret, bandit])
+    old = Baseline(1, {}, [BaselineEntry("v1:b", "BANDIT-B105", "support/views.py", "r")])
+    out = accept(old, "v1:s", "now both", None, merged)
+    assert [e.fingerprint for e in out.entries] == ["v1:s"]

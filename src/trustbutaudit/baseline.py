@@ -149,6 +149,10 @@ def save_baseline(b: Baseline, path: Path) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _is_expired(e: BaselineEntry, today: date) -> bool:
+    return e.expires is not None and today > e.expires
+
+
 def apply_baseline(
     findings: list[Finding],
     baseline: Baseline | None,
@@ -162,21 +166,19 @@ def apply_baseline(
     if baseline is None:
         return BaselineResult([replace(f, status="new") for f in findings], [], [])
 
-    by_fingerprint: dict[str, BaselineEntry] = {}
-    for e in baseline.entries:
-        for fp in (e.fingerprint, *e.aliases):
-            by_fingerprint.setdefault(fp, e)
     out: list[Finding] = []
-    matched: set[str] = set()
+    matched: set[int] = set()
     for f in findings:
-        entry = next(
-            (by_fingerprint[fp] for fp in (f.fingerprint, *f.aliases) if fp in by_fingerprint),
-            None,
-        )
-        if entry is not None:
-            matched.add(entry.fingerprint)
-            expired = entry.expires is not None and today > entry.expires
-            out.append(replace(f, status="expired" if expired else "accepted"))
+        mine = {f.fingerprint, *f.aliases}
+        hits = [i for i, e in enumerate(baseline.entries) if mine & {e.fingerprint, *e.aliases}]
+        matched.update(hits)
+        if hits:
+            # Prefer an entry matched by primary fingerprint, then file order.
+            ranked = sorted(
+                hits, key=lambda i: (baseline.entries[i].fingerprint != f.fingerprint, i)
+            )
+            live = [i for i in ranked if not _is_expired(baseline.entries[i], today)]
+            out.append(replace(f, status="accepted" if live else "expired"))
         elif f.id in check_versions and check_versions[f.id] > baseline.checks.get(f.id, 0):
             out.append(replace(f, status="new_check"))
         else:
@@ -184,8 +186,8 @@ def apply_baseline(
 
     fixed = [
         e
-        for e in baseline.entries
-        if e.fingerprint not in matched and scanner_of(e) not in failed_scanners
+        for i, e in enumerate(baseline.entries)
+        if i not in matched and scanner_of(e) not in failed_scanners
     ]
     newly: list[BaselineEntry] = []
     if previous is not None:
@@ -223,5 +225,6 @@ def accept(
         expires=expires,
         aliases=sorted(finding.aliases),
     )
-    kept = [e for e in b.entries if e.fingerprint != entry.fingerprint]
+    mine = {entry.fingerprint, *entry.aliases}
+    kept = [e for e in b.entries if not mine & {e.fingerprint, *e.aliases}]
     return Baseline(version=b.version, checks=dict(b.checks), entries=[*kept, entry])
