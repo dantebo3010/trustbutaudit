@@ -124,7 +124,12 @@ def _excluded(rel: str, exclude: list[str]) -> bool:
     return any(fnmatch.fnmatch(rel, pat) for pat in exclude)
 
 
-def _python_files(root: Path, exclude: list[str]) -> list[tuple[Path, str]]:
+def python_files(root: Path, exclude: list[str]) -> list[tuple[Path, str]]:
+    """Python files under ``root`` as (full path, posix path relative to root).
+
+    Skips ``SKIP_DIRS``, paths matching ``exclude`` globs and symlinks that point
+    outside ``root``. Shared by the index and the flow detector.
+    """
     root_real = root.resolve()
     out: list[tuple[Path, str]] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -178,7 +183,7 @@ def build_index(
     exclude: list[str],
 ) -> PersonalDataIndex:
     index = PersonalDataIndex()
-    for path, rel in _python_files(root, exclude):
+    for path, rel in python_files(root, exclude):
         try:
             if path.stat().st_size > MAX_FILE_BYTES:
                 index.not_parsed.append((rel, "over 2 MB"))
