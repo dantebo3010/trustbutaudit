@@ -1,6 +1,6 @@
 # Design: a local-first code audit tool for security, privacy and AI use
 
-Status: draft for approval. Date: 20 December 2026. Placeholder name: **`trustbutaudit`**. Use cases: [use-cases.md](use-cases.md).
+Status: approved by the owner on 20 December 2026. Name: **`trustbutaudit`**. Use cases: [use-cases.md](use-cases.md).
 
 Contents: 1 Intent · 2 Goals · 3 Languages · 4 Constraints · 5 Approaches · 6 Lessons from earlier projects · 7 Licences and scanners · 8 Architecture · 9 Findings · 10 Checks · 11 Legal mapping · 12 Baseline · 13 Commands · 14 Installing scanners · 15 GitHub Action · 16 Testing · 17 Contributors · 18 Milestones · 19 Risks · 20 Verified facts · 21 Calls to check · 22 Name
 
