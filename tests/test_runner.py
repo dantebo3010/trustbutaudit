@@ -141,3 +141,10 @@ def test_command_that_raises_does_not_stop_other_scanners(tmp_path: Path) -> Non
     assert len(r.findings) == 1 and r.ran == ["good"]
     assert r.errors[0].scanner == "bad" and r.errors[0].kind == "crashed"
     assert "secret-detail" not in r.errors[0].detail
+
+
+def test_scanner_runs_in_its_own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    fake = Fake("cwd")
+    run_all([(fake, tool)], tmp_path)
+    assert json.loads(fake.raws[0])["cwd"] == str(fake.out_dirs[0])

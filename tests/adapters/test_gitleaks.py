@@ -86,7 +86,29 @@ def test_paths_are_relative_to_target() -> None:
 def test_command_redacts_and_writes_report_to_out_dir(tmp_path: Path) -> None:
     tool = ToolInfo("gitleaks", Path("/bin/gitleaks"), "8.30.1", False)
     args = GitleaksAdapter().command(tool, TARGET, tmp_path)
-    assert args[:3] == ["/bin/gitleaks", "dir", str(TARGET)]
+    assert args[:2] == ["/bin/gitleaks", "dir"]
     assert "--redact" in args
     assert "--verbose" not in args and "-v" not in args
     assert args[args.index("--report-path") + 1] == str(tmp_path / "output")
+
+
+def test_repo_settings_are_overridden(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitleaks.toml").write_text("")
+    (repo / ".gitleaksignore").write_text("conf.py:aws-access-token:1\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    tool = ToolInfo("gitleaks", Path("/bin/gitleaks"), "8.30.1", False)
+    adapter = GitleaksAdapter()
+    args = adapter.command(tool, repo, out)
+    config = Path(args[args.index("--config") + 1])
+    assert config.parent == out and "useDefault = true" in config.read_text()
+    ignore = Path(args[args.index("--gitleaks-ignore-path") + 1])
+    assert ignore.parent == out and ignore.read_text() == ""
+    source = args[2]
+    assert source.startswith(str(out)) and Path(source).resolve() == repo.resolve()
+    raw = json.dumps(
+        [{"RuleID": "r", "Description": "d", "StartLine": 1, "File": f"{out}/src/a/b.py"}]
+    ).encode()
+    assert adapter.parse(raw, repo)[0].location.path == "a/b.py"

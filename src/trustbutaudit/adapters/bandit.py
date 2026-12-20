@@ -22,6 +22,11 @@ Exact commands (Bandit 1.9.4):
   and Bandit skip the same files. A pattern holding a comma is left out,
   because `-x` is a comma-separated list.
 
+  It also adds `--ini <out_dir>/bandit.ini`, a file holding only
+  `[bandit]`. Without it Bandit reads the repository's own `.bandit`, where
+  `skips: B101` silently drops checks (ruling R15: repo scanner settings are
+  never used). Inline `# nosec` comments are still honoured.
+
 Bandit exits 1 when it finds issues, so 0 and 1 are both fine.
 
 Bandit's JSON has no function name, so for the fingerprint we read the flagged
@@ -123,7 +128,11 @@ class BanditAdapter:
 
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
         excludes = self._excludes(target)
-        extra = ["-x", ",".join(excludes)] if excludes else []
+        ini = out_dir / "bandit.ini"
+        ini.write_text("[bandit]\n", encoding="utf-8")
+        extra = ["--ini", str(ini)]
+        if excludes:
+            extra += ["-x", ",".join(excludes)]
         return [
             str(tool.path),
             "-m",

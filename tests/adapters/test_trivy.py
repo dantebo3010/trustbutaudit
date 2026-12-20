@@ -92,3 +92,10 @@ def test_unknown_severity_is_low() -> None:
     raw["Results"][0]["Vulnerabilities"][0]["Severity"] = "UNKNOWN"
     found = TrivyAdapter().parse(json.dumps(raw).encode(), TARGET)
     assert found[0].severity == "low"
+
+
+def test_repo_trivy_settings_are_not_loaded(tmp_path: Path) -> None:
+    tool = ToolInfo("trivy", Path("/bin/trivy"), "0.77.0", False)
+    args = TrivyAdapter().command(tool, tmp_path, tmp_path)
+    assert args[args.index("--config") + 1] == ""
+    assert args[args.index("--ignorefile") + 1] == ""

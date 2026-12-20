@@ -12,12 +12,30 @@ Exact commands (Gitleaks 8.30.1):
       gitleaks dir <target> --no-banner --redact --log-level error \\
           --exit-code 1 --report-format json --report-path <out_dir>/output
 
+The repository's own settings are never used (ruling R15). A committed
+`.gitleaks.toml` replaces the default rules (an empty one hides every
+secret), and `<source>/.gitleaksignore` is always loaded, whatever
+`--gitleaks-ignore-path` says. So `command`:
+
+* writes `[extend] useDefault = true` to `<out_dir>/gitleaks.toml` and passes
+  `--config` (this also beats the GITLEAKS_CONFIG variables);
+* passes `--gitleaks-ignore-path <out_dir>/gitleaksignore`, an empty file;
+* scans through a symlink `<out_dir>/src -> <target>` (given with a trailing
+  separator, which Gitleaks needs to enter a symlinked root). Ignore entries
+  are matched on "<path as given>:<rule>:<line>", and `out_dir` is a fresh
+  random folder, so an entry in the repo's `.gitleaksignore` cannot match.
+  Symlinks inside the repository are still not followed. If the symlink
+  cannot be made (some Windows setups), the target is scanned directly.
+
+Inline `gitleaks:allow` comments are still honoured.
+
 Gitleaks exits 1 when it finds leaks, so 0 and 1 are both fine.
 `parse` builds each Finding only from the rule id, description, file and
 line numbers. The `Secret` and `Match` fields are never read.
 """
 
 import json
+import os
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -41,16 +59,39 @@ def _relative(file: str, target: Path) -> str:
     return path.as_posix()
 
 
+DEFAULT_RULES = "[extend]\nuseDefault = true\n"
+
+
 class GitleaksAdapter:
     name = "gitleaks"
     areas: tuple[Area, ...] = ("secrets",)
     ok_exit_codes = frozenset({0, 1})
 
+    def __init__(self) -> None:
+        # The path Gitleaks was given, so parse() can make paths relative to it.
+        self.source: Path | None = None
+
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
+        config = out_dir / "gitleaks.toml"
+        config.write_text(DEFAULT_RULES, encoding="utf-8")
+        ignore = out_dir / "gitleaksignore"
+        ignore.write_text("", encoding="utf-8")
+        link = out_dir / "src"
+        try:
+            link.symlink_to(target.resolve(), target_is_directory=True)
+            self.source = link
+            source = str(link) + os.sep
+        except OSError:
+            self.source = None
+            source = str(target)
         return [
             str(tool.path),
             "dir",
-            str(target),
+            source,
+            "--config",
+            str(config),
+            "--gitleaks-ignore-path",
+            str(ignore),
             "--no-banner",
             "--redact",
             "--log-level",
@@ -73,7 +114,9 @@ class GitleaksAdapter:
         findings: list[Finding] = []
         for item in data:
             rule = str(item["RuleID"])
-            path = _relative(str(item["File"]), target)
+            path = _relative(str(item["File"]), self.source or target)
+            if self.source is not None and path == Path(str(item["File"])).as_posix():
+                path = _relative(str(item["File"]), target)
             occurrence = seen[(rule, path)]
             seen[(rule, path)] += 1
             line = int(item["StartLine"])

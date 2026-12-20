@@ -5,8 +5,9 @@ from typing import Any
 
 from trustbutaudit.baseline import BaselineEntry
 from trustbutaudit.findings import SCHEMA_VERSION
-from trustbutaudit.reporters import FOOTER, plain
+from trustbutaudit.reporters import FOOTER
 from trustbutaudit.scan import ScanReport
+from trustbutaudit.text import clean
 
 
 def _entry(e: BaselineEntry) -> dict[str, Any]:
@@ -21,13 +22,14 @@ def _entry(e: BaselineEntry) -> dict[str, Any]:
 
 
 def _safe(value: Any) -> Any:
-    """Clean every string, so the JSON is safe to print as it is."""
+    """Clean every string, so the JSON is safe to print as it is. "%" is kept:
+    JSON holds scanner text as it is, and no score is ever computed."""
     if isinstance(value, str):
-        return plain(value)
+        return clean(value)
     if isinstance(value, list):
         return [_safe(v) for v in value]
     if isinstance(value, dict):
-        return {plain(str(k)): _safe(v) for k, v in value.items()}
+        return {clean(str(k)): _safe(v) for k, v in value.items()}
     return value
 
 

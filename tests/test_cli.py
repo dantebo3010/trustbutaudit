@@ -184,10 +184,15 @@ def test_real_python_checks_on_a_tiny_repo(tmp_path: Path) -> None:
 
 
 def test_repo_scanner_settings_are_mentioned(tmp_path: Path) -> None:
-    (tmp_path / ".gitleaks.toml").write_text("")
-    (tmp_path / "trivy.yaml").write_text("")
+    for name in (".gitleaks.toml", ".bandit", "trivy.yaml", ".trivyignore.yaml"):
+        (tmp_path / name).write_text("")
     r = run_scan(tmp_path, Config(), opts(tmp_path, all_fakes()))
-    assert r.repo_scanner_settings == [".gitleaks.toml", "trivy.yaml"]
+    assert r.repo_scanner_settings == [
+        ".gitleaks.toml",
+        ".bandit",
+        "trivy.yaml",
+        ".trivyignore.yaml",
+    ]
 
 
 def test_failed_scanner_entries_are_not_fixed(tmp_path: Path) -> None:
@@ -564,6 +569,11 @@ def test_baseline_create_then_scan_is_clean(
     assert {e["fingerprint"] for e in data["entries"]} == {"v1:s", "v1:p"}
     assert data["checks"] == {"PD001": 1, "PD002": 1}
     assert main(["scan", str(tmp_path)]) == 0
+    # A second create would throw away the recorded reasons.
+    before = (tmp_path / BASELINE_PATH).read_text()
+    assert main(["baseline", "create", str(tmp_path)]) == 2
+    assert "baseline update" in capsys.readouterr().err
+    assert (tmp_path / BASELINE_PATH).read_text() == before
 
 
 def test_baseline_update_drops_fixed_and_keeps_reasons(
@@ -746,3 +756,50 @@ def test_privacy_adapter_keeps_not_parsed() -> None:
     assert a.parse(b'{"findings": []}', Path(".")) == [] and a.not_parsed == []
     with pytest.raises(ValueError):
         a.parse(b'{"findings": [], "not_parsed": [["x.py"]]}', Path("."))
+
+
+def test_unexpected_error_is_exit_3(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("disk on fire \x1b[31m red")
+
+    monkeypatch.setattr(scan, "run_scan", boom)
+    assert main(["scan", str(tmp_path)]) == 3
+    err = capsys.readouterr().err
+    assert "disk on fire" in err and "\x1b" not in err and len(err.strip().splitlines()) == 1
+
+
+def test_baseline_without_action_is_exit_2() -> None:
+    assert main(["baseline"]) == 2
+
+
+def _verified_scratch_tool(name: str) -> ToolInfo | None:
+    cache = Path("/tmp/claude-1000/s/192791373343/scratchpad/task10/xdg/trustbutaudit")
+    lock = toolchain.load_lock()
+    path = toolchain.verified_path(name, lock, cache) or toolchain.verified_path(
+        name, lock, toolchain.cache_dir()
+    )
+    return ToolInfo(name, path, str(lock[name]["version"]), False) if path else None
+
+
+@pytest.mark.integration
+def test_real_gitleaks_ignores_repo_settings(tmp_path: Path) -> None:
+    tool = _verified_scratch_tool("gitleaks")
+    if tool is None:
+        pytest.skip("gitleaks is not installed")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "conf.py").write_text('aws_access_key_id = "AKIA' + "QWERTYUIOPASDFGH" + '"\n')
+    (repo / ".gitleaks.toml").write_text("")  # would mean: no rules at all
+    for guess in ("conf.py", f"{repo}/conf.py", f"{repo.resolve()}/conf.py"):
+        with (repo / ".gitleaksignore").open("a") as f:
+            f.write(f"{guess}:aws-access-token:1\n")
+    r = run_scan(
+        repo,
+        Config(),
+        opts(tmp_path, [GitleaksAdapter()], tools={"gitleaks": tool}, only={"secrets"}),
+    )
+    assert r.errors == []
+    assert [f.location.path for f in r.findings] == ["conf.py"]
+    assert r.repo_scanner_settings == [".gitleaks.toml", ".gitleaksignore"]

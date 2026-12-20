@@ -17,6 +17,11 @@ Exact commands (Trivy 0.77.0):
 
 Options set by trustbutaudit (`TrivyAdapter(offline, skip, cache_dir)`):
 
+* `--config "" --ignorefile ""`: Trivy otherwise loads `trivy.yaml` and
+  `.trivyignore` from the working folder, which in CI is the scanned
+  repository (ruling R15: repo scanner settings are never used). An empty
+  value switches loading off. The runner also starts every scanner in its
+  own temporary folder.
 * `--cache-dir DIR` when given, so the database age can be read from
   `DIR/db/metadata.json`.
 * `--offline`: `--skip-db-update --skip-java-db-update --skip-check-update
@@ -152,7 +157,16 @@ class TrivyAdapter:
         self.cache_dir = cache_dir
 
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
-        args = [str(tool.path), "fs", "--scanners", "vuln,misconfig"]
+        args = [
+            str(tool.path),
+            "fs",
+            "--scanners",
+            "vuln,misconfig",
+            "--config",
+            "",
+            "--ignorefile",
+            "",
+        ]
         if self.cache_dir is not None:
             args += ["--cache-dir", str(self.cache_dir)]
         if self.offline:

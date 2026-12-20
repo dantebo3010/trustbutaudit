@@ -6,8 +6,9 @@ FOOTER = "Flags points to review. Not legal advice and not proof of compliance."
 
 
 def plain(text: str) -> str:
-    """Text safe to print: control characters removed, and no percent signs.
+    """Terminal text: control characters removed, and no percent signs.
 
-    Reports never show a percentage, so a "%" in a scanner's text is spelled out.
+    The terminal report never shows a percentage, so a "%" (even in a
+    scanner's text) is spelled out. The JSON report keeps "%" as it is.
     """
     return clean(text).replace("%", " percent")

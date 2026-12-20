@@ -53,8 +53,16 @@ AREA_NAMES: dict[str, str] = {
     "bandit": "Python code",
     "privacy": "Privacy and AI",
 }
-# A repository's own scanner settings can hide findings (design section 13).
-REPO_SCANNER_SETTINGS = (".gitleaks.toml", ".gitleaksignore", "trivy.yaml", ".trivyignore")
+# A repository's own scanner settings could hide findings (design section 13).
+# They are never used (ruling R15); the report lists the ones present.
+REPO_SCANNER_SETTINGS = (
+    ".gitleaks.toml",
+    ".gitleaksignore",
+    ".bandit",
+    "trivy.yaml",
+    ".trivyignore",
+    ".trivyignore.yaml",
+)
 _LIST_LIMIT = 10
 
 

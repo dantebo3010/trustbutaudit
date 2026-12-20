@@ -1,5 +1,7 @@
 """A fake scanner for runner tests. Usage: fake_scanner.py MODE [OUT_DIR]"""
 
+import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -23,6 +25,8 @@ def main() -> int:
         return 1
     elif mode == "sleep":
         time.sleep(5)
+    elif mode == "cwd":
+        print(json.dumps({"cwd": os.getcwd()}))
     elif mode == "garbage":
         print("not json")
     return 0

@@ -60,6 +60,9 @@ def render_terminal(report: ScanReport, show_all: bool) -> str:
         header += f" {_plural(expired, 'accepted finding')} past {'its' if expired == 1 else 'their'} expiry date."
     if accepted:
         header += f" {accepted} accepted earlier."
+    not_run = sorted({e.scanner for e in report.errors if e.scanner in report.required})
+    if not_run:
+        header += f" Incomplete scan: {', '.join(not_run)} did not run."
     lines = [header]
     if hidden:
         lines.append(
@@ -125,7 +128,9 @@ def render_terminal(report: ScanReport, show_all: bool) -> str:
         names = ", ".join(plain(s) for s in report.repo_scanner_settings)
         lines.append("")
         lines.append(
-            f"Note: the repository has its own scanner settings ({names}), which may hide findings."
+            f"Note: the repository has its own scanner settings ({names}): present, "
+            "not used by this scan. Inline ignore comments (# nosec, gitleaks:allow) are "
+            "still honoured."
         )
 
     lines.append("")

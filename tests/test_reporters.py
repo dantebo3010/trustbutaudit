@@ -43,7 +43,10 @@ def test_report_has_footer_and_no_banned_words() -> None:
     r = full_report()
     for out in (render_terminal(r, False), render_json(r)):
         assert FOOTER in out
-        assert not BANNED.search(out) and "%" not in out
+        assert not BANNED.search(out)
+    assert "%" not in render_terminal(r, False)
+    # JSON keeps scanner text as it is.
+    assert "100% of the CPU" in render_json(r)
 
 
 def test_footer_is_verbatim_and_last_line() -> None:
@@ -126,7 +129,15 @@ def test_clean_removes_control_characters() -> None:
 
 def test_repo_scanner_settings_are_mentioned_in_report() -> None:
     out = render_terminal(full_report(), False)
-    assert ".gitleaks.toml" in out and "may hide" in out
+    assert ".gitleaks.toml" in out and "not used by this scan" in out
+    assert "# nosec" in out and "gitleaks:allow" in out
+
+
+def test_header_says_incomplete_when_required_scanner_did_not_run() -> None:
+    r = report(errors=[missing("trivy")], required={"trivy", "gitleaks"})
+    assert "Incomplete scan: trivy did not run." in render_terminal(r, False).splitlines()[0]
+    r = report(errors=[missing("trivy")], required={"gitleaks"})
+    assert "Incomplete" not in render_terminal(r, False)
 
 
 def test_json_report_shape() -> None:

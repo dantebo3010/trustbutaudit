@@ -146,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     except (UsageError, ConfigError) as exc:
         _err(f"Error: {exc}")
         return 2
+    except Exception as exc:  # noqa: BLE001 - never exit 0 or 1 after a crash
+        _err(f"Error: trustbutaudit stopped unexpectedly ({type(exc).__name__}: {exc})")
+        return 3
 
 
 # --- scan ------------------------------------------------------------------
@@ -243,8 +246,7 @@ def _warn_secrets(entries: list[BaselineEntry]) -> None:
 
 def _baseline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.action is None:
-        parser.parse_args(["baseline", "--help"])
-        return 2
+        raise UsageError("choose an action: baseline create, update or accept")
     expires: date | None = None
     if args.action == "accept":
         if not args.reason.strip():
@@ -256,6 +258,11 @@ def _baseline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 raise UsageError(f"--expires must be a date like 2027-01-31, not {args.expires}")
     root, cfg = _root_and_config(args.path)
     path = root / BASELINE_PATH
+    if args.action == "create" and path.exists():
+        raise UsageError(
+            f"{BASELINE_PATH} already exists. Use `trustbutaudit baseline update` "
+            "to refresh it, so the reasons recorded in it are kept."
+        )
     try:
         current = load_baseline(path)
     except ValueError as exc:

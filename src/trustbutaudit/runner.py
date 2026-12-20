@@ -63,8 +63,11 @@ def _run_one(
         except Exception as exc:  # noqa: BLE001 - an adapter bug must not stop other scanners
             return fail("crashed", f"adapter could not build the command ({type(exc).__name__})")
         try:
+            # cwd is the fresh out_dir, never the caller's folder: in CI that is the
+            # scanned repo, where Trivy would read trivy.yaml and `python -m`
+            # would put the repo first on sys.path.
             proc = subprocess.run(
-                args, check=False, capture_output=True, timeout=timeout, shell=False
+                args, check=False, capture_output=True, timeout=timeout, shell=False, cwd=out_dir
             )
         except subprocess.TimeoutExpired:
             return fail("timeout", f"stopped after {timeout:g} seconds")

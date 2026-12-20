@@ -155,3 +155,26 @@ def test_quoted_value_in_other_checks_is_replaced() -> None:
     (f,) = BanditAdapter().parse(raw, TARGET)
     assert "secretvalue" not in str(f.to_dict()) and "other1" not in str(f.to_dict())
     assert f.title == "Possible binding to all interfaces: \u2026 and \u2026"
+
+
+def test_repo_bandit_file_is_not_used(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".bandit").write_text("[bandit]\nskips: B101\n")
+    tool = ToolInfo("bandit", Path(sys.executable), "1.9.4", False)
+    args = BanditAdapter().command(tool, repo, tmp_path)
+    ini = Path(args[args.index("--ini") + 1])
+    assert ini.parent == tmp_path and ini.read_text() == "[bandit]\n"
+
+
+def test_real_bandit_ignores_repo_skips(tmp_path: Path) -> None:
+    from trustbutaudit.runner import run_all
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".bandit").write_text("[bandit]\nskips: B101\n")
+    (repo / "app.py").write_text("assert 1\n")
+    tool = ToolInfo("bandit", Path(sys.executable), "1.9.4", False)
+    result = run_all([(BanditAdapter(), tool)], repo)
+    assert result.errors == []
+    assert [f.id for f in result.findings] == ["BANDIT-B101"]
