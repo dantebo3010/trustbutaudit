@@ -7,7 +7,9 @@ like to any other scanner::
     python -m trustbutaudit.flow <out_dir>/config.json
 
 The config names the target, the settings from the user's config and the
-output file, `<out_dir>/output`, which holds a JSON list of findings.
+output file, `<out_dir>/output`: ``{"findings": [...], "incomplete": [[path,
+reason], ...]}``. `parse` returns the findings and keeps the incomplete files
+(parsed, but not checked) in `self.incomplete`.
 """
 
 import json
@@ -35,6 +37,8 @@ class PrivacyAdapter:
         self.exclude = list(exclude)
         self.extra = dict(extra)
         self.ignore = list(ignore)
+        # Files that parsed but could not be checked; filled by parse().
+        self.incomplete: list[tuple[str, str]] = []
 
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
         config_path = out_dir / "config.json"
@@ -52,14 +56,21 @@ class PrivacyAdapter:
     def parse(self, raw: bytes, target: Path) -> list[Finding]:
         # Bad output is always ValueError, like a JSON decode error.
         data: Any = json.loads(raw)
-        if not isinstance(data, list):
-            raise ValueError("privacy output is not a list of findings")  # noqa: TRY004
+        if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+            raise ValueError("privacy output has no findings list")  # noqa: TRY004
+        incomplete: Any = data.get("incomplete", [])
+        if not isinstance(incomplete, list) or not all(
+            isinstance(i, list) and len(i) == 2 and all(isinstance(x, str) for x in i)
+            for i in incomplete
+        ):
+            raise ValueError("privacy output has a bad incomplete list")
         findings: list[Finding] = []
-        for item in data:
+        for item in data["findings"]:
             if not isinstance(item, dict):
                 raise ValueError("privacy output has an entry that is not a finding")  # noqa: TRY004
             try:
                 findings.append(Finding.from_dict(item))
             except (KeyError, TypeError) as exc:
                 raise ValueError("privacy output has an incomplete finding") from exc
+        self.incomplete = [(str(i[0]), str(i[1])) for i in incomplete]
         return findings

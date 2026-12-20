@@ -26,9 +26,12 @@ Known limits (state these in the README):
 * **Calls into other functions are not followed.** Data passed to a helper
   that logs it is not found, and nested functions do not see the variables of
   the function around them.
-* Calls we know nothing about pass personal data through to their result,
-  except sanitizers and a few built-ins that return no data (``len``,
-  ``bool`` and similar). This finds more, at the cost of some false positives.
+* A call's result holds personal data only for string builders (``str``,
+  ``repr``, ``format``, ``json.dumps``, ``.format()``, ``.join()``) and for
+  methods called on a value that holds personal data (``c.phone.strip()``).
+  Other calls give a clean result, even when personal data went in
+  (``Customer.objects.get(email=c.email)``, ``send_sms(c.phone)``). So data
+  returned unchanged by a helper we do not know is missed.
 * Branches are merged: a name holds personal data after an ``if`` when any
   branch put it there. Loop bodies are read once.
 * Personal data stored in an attribute (``self.x = c.phone``) is not followed.
@@ -68,8 +71,10 @@ LOGGER_CHAIN = frozenset({"bind", "new", "opt"})
 LITELLM_FUNCTIONS = frozenset({"completion", "acompletion"})
 # Built-ins whose result holds no personal data.
 NO_DATA_CALLS = frozenset(
-    {"len", "bool", "isinstance", "issubclass", "type", "id", "callable", "hasattr"}
+    {"len", "bool", "isinstance", "issubclass", "type", "id", "callable", "hasattr", "hash"}
 )
+# Calls whose result is built from their arguments.
+STRING_BUILDERS = frozenset({"str", "repr", "ascii", "format", "dumps", "join", "format_map"})
 # Methods that put a value into the container they are called on.
 CONTAINER_ADD = frozenset({"append", "extend", "add", "insert", "update", "appendleft"})
 _NEWLINE = re.compile(r"\r\n|\r|\n")
@@ -372,12 +377,14 @@ class _FileScan:
             key = self.is_field_key(call.args[1])
             if key is not None:
                 return self.source(key, call.lineno)
-        # Calls are not followed into the function: we only pass data through.
+        # Calls are not followed into the function. Only string builders pass
+        # their arguments on; a method on a value with personal data passes it on.
         parts: list[_Taint | None] = []
         if isinstance(call.func, ast.Attribute):
-            parts.append(self.taint(call.func, state))
-        parts += [self.taint(a, state) for a in call.args]
-        parts += [self.taint(k.value, state) for k in call.keywords]
+            parts.append(self.taint(call.func.value, state))
+        if name in STRING_BUILDERS:
+            parts += [self.taint(a, state) for a in call.args]
+            parts += [self.taint(k.value, state) for k in call.keywords]
         return _best(parts)
 
     # --- sinks ------------------------------------------------------------
@@ -483,28 +490,40 @@ def _findings(path: str, lines: list[str], hits: list[_Hit]) -> list[Finding]:
 def detect(
     index: PersonalDataIndex, sanitizers: list[str], root: Path, exclude: list[str]
 ) -> list[Finding]:
-    """PD001 and PD002 findings for the Python files under `root`.
+    """PD001 and PD002 findings for the Python files under `root`."""
+    return detect_with_incomplete(index, sanitizers, root, exclude)[0]
+
+
+def detect_with_incomplete(
+    index: PersonalDataIndex, sanitizers: list[str], root: Path, exclude: list[str]
+) -> tuple[list[Finding], list[tuple[str, str]]]:
+    """Findings, plus the files that parsed but could not be checked, with a reason.
 
     Files the index would skip are skipped here too. Files that cannot be read
-    or parsed are skipped; the index already lists them as not parsed.
+    or parsed are skipped silently; the index already lists them as not parsed.
     """
     fields = _field_map(index)
     if not fields:
-        return []
+        return [], []
     names = frozenset(s.rsplit(".", 1)[-1] for s in sanitizers)
     findings: list[Finding] = []
+    incomplete: list[tuple[str, str]] = []
     for path, rel in python_files(root, exclude):
         try:
             if path.stat().st_size > MAX_FILE_BYTES:
                 continue
             data = path.read_bytes()
             tree = ast.parse(data)
-            hits = _FileScan(rel, tree, fields, names).run()
         except (SyntaxError, ValueError, RecursionError, MemoryError, OSError):
+            continue
+        try:
+            hits = _FileScan(rel, tree, fields, names).run()
+        except RecursionError:
+            incomplete.append((rel, "too deeply nested to check"))
             continue
         lines = _NEWLINE.split(data.decode("utf-8-sig", errors="replace"))
         findings.extend(_findings(rel, lines, hits))
-    return findings
+    return findings, incomplete
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -527,8 +546,18 @@ def main(argv: list[str] | None = None) -> int:
         set(config.get("ignore", [])),
         exclude,
     )
-    findings = detect(index, list(config.get("sanitizers", [])), root, exclude)
-    Path(config["output"]).write_text(json.dumps([f.to_dict() for f in findings]), encoding="utf-8")
+    findings, incomplete = detect_with_incomplete(
+        index, list(config.get("sanitizers", [])), root, exclude
+    )
+    Path(config["output"]).write_text(
+        json.dumps(
+            {
+                "findings": [f.to_dict() for f in findings],
+                "incomplete": [list(item) for item in incomplete],
+            }
+        ),
+        encoding="utf-8",
+    )
     return 0
 
 

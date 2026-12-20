@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pytest
 
+from trustbutaudit import flow
 from trustbutaudit.adapters.privacy import PrivacyAdapter
 from trustbutaudit.checks import CHECKS
 from trustbutaudit.findings import Finding
-from trustbutaudit.flow import detect
+from trustbutaudit.flow import detect, detect_with_incomplete
 from trustbutaudit.personal_data import PersonalDataIndex, PersonalField
 from trustbutaudit.toolchain import ToolInfo
 
@@ -51,7 +52,10 @@ def test_sanitizer_stops_flow(tmp_path: Path) -> None:
         "    logger.info(mask_phone(c.phone))\n"
     )
     assert scan(tmp_path, code, ["mask_phone"]) == []
-    assert lines(scan(tmp_path, code)) == [("PD001", 3), ("PD001", 4)]
+    # A listed sanitizer wins even over a call that would pass data on.
+    passed_on = "def f(c):\n    logger.info(str(c.phone))\n"
+    assert lines(scan(tmp_path, passed_on)) == [("PD001", 2)]
+    assert scan(tmp_path, passed_on, ["builtins.str"]) == []
 
 
 def test_reassignment_clears_taint(tmp_path: Path) -> None:
@@ -137,8 +141,75 @@ def test_adapter_command_writes_config(tmp_path: Path) -> None:
     assert config["exclude"] == ["vendor"]
 
 
-@pytest.mark.parametrize("raw", [b"not json", b"{}", b'[{"id": "PD001"}]', b"[1]"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"not json",
+        b"{}",
+        b"[]",
+        b'{"findings": {}}',
+        b'{"findings": [1]}',
+        b'{"findings": [{"id": "PD001"}]}',
+        b'{"findings": [], "incomplete": "x"}',
+    ],
+)
 def test_adapter_parse_rejects_bad_input(raw: bytes) -> None:
     adapter = PrivacyAdapter(sanitizers=[], exclude=[], extra={}, ignore=[])
     with pytest.raises(ValueError):
         adapter.parse(raw, Path("/repo"))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "cust = Customer.objects.get(email=c.email)\n    logger.info('found %s', cust.id)",
+        "ok = send_sms(c.phone)\n    logger.info('sent ok=%s', ok)",
+        "logger.info('n %d', Customer.objects.filter(email=c.email).count())",
+        "logger.info('key %s', hash(c.email))",
+        "logger.info('x %s', helper(name=c.email))",
+    ],
+)
+def test_unknown_call_results_are_clean(tmp_path: Path, line: str) -> None:
+    assert scan(tmp_path, f"def f(c):\n    {line}\n") == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "logger.info('x %s', c.phone)",
+        "logger.info(c.phone.strip().lower())",
+        "logger.info(str(c.phone))",
+        "logger.info('{}'.format(c.phone))",
+        "logger.info('{p}'.format(p=c.phone))",
+        "logger.info(', '.join([c.phone]))",
+        "logger.info(json.dumps({'e': c.email}))",
+        "logger.info('%s', *[c.phone])",
+        "client.chat.completions.create(messages=[{'content': c.email}])",
+    ],
+)
+def test_builders_and_direct_args_carry(tmp_path: Path, line: str) -> None:
+    assert len(scan(tmp_path, f"def f(c):\n    {line}\n")) == 1
+
+
+def test_recursion_error_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_run = flow._FileScan.run
+
+    def run(self: flow._FileScan) -> list[flow._Hit]:
+        if self.path == "deep.py":
+            raise RecursionError
+        return real_run(self)
+
+    monkeypatch.setattr(flow._FileScan, "run", run)
+    (tmp_path / "deep.py").write_text("def f(c):\n    print(c.phone)\n")
+    (tmp_path / "ok.py").write_text("def f(c):\n    print(c.phone)\n")
+    index = index_with(("Customer", "phone"))
+    findings, incomplete = detect_with_incomplete(index, [], tmp_path, [])
+    assert [f.location.path for f in findings] == ["ok.py"]
+    assert incomplete == [("deep.py", "too deeply nested to check")]
+
+
+def test_adapter_parse_exposes_incomplete() -> None:
+    adapter = PrivacyAdapter(sanitizers=[], exclude=[], extra={}, ignore=[])
+    raw = b'{"findings": [], "incomplete": [["a.py", "too deeply nested to check"]]}'
+    assert adapter.parse(raw, Path("/repo")) == []
+    assert adapter.incomplete == [("a.py", "too deeply nested to check")]

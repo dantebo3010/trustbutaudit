@@ -1,3 +1,4 @@
+import json
 import logging
 
 log = logging.getLogger(__name__)
@@ -25,3 +26,12 @@ def in_branch(customer, verbose):
     if verbose:
         note = customer.email
     log.error(note)  # expect: PD001
+
+
+def builders(customer):
+    record = {"email": customer.email}
+    log.info(json.dumps(record))  # expect: PD001
+    log.info(", ".join([customer.phone, "x"]))  # expect: PD001
+    log.info("%s", *[customer.phone])  # expect: PD001
+    shown = repr(customer.email).lower()
+    log.info(shown)  # expect: PD001
