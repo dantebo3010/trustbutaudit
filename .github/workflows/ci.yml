@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -34,6 +35,8 @@ jobs:
       - name: Install the pinned scanners (checked by SHA-256)
         run: trustbutaudit tools install
       - name: Integration tests
+        env:
+          TRUSTBUTAUDIT_REQUIRE_SCANNERS: "1"
         run: pytest -m integration -q
 
   dco:

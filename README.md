@@ -1,6 +1,6 @@
 # trustbutaudit
 
-**Status: Early development: core works, more checks coming.** It is not on PyPI yet. Install it from a clone, as shown below.
+**Status: early development. Core works, more checks coming.** It is not on PyPI yet. Install it from a clone, as shown below.
 
 ## What it does
 

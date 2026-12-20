@@ -129,3 +129,17 @@ def fake_lock() -> tuple[dict[str, Any], dict[str, bytes]]:
             },
         }
     return lock, blobs
+
+
+REQUIRE_SCANNERS_ENV = "TRUSTBUTAUDIT_REQUIRE_SCANNERS"
+
+
+def scanner_missing(why: str) -> None:
+    """Skip a real-scanner test, or fail it when TRUSTBUTAUDIT_REQUIRE_SCANNERS=1 (CI)."""
+    import os
+
+    import pytest
+
+    if os.environ.get(REQUIRE_SCANNERS_ENV) == "1":
+        pytest.fail(f"{why}, and {REQUIRE_SCANNERS_ENV}=1 says the scanners must be there")
+    pytest.skip(why)

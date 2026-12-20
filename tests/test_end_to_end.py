@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 import pytest
+from scan_helpers import scanner_missing
 
 from trustbutaudit import cli, scan, toolchain
 from trustbutaudit.baseline import BASELINE_PATH
@@ -38,7 +39,7 @@ def _scanners_ready() -> bool:
 @pytest.fixture(autouse=True)
 def _need_scanners() -> None:
     if not _scanners_ready():
-        pytest.skip("gitleaks and trivy are not installed (trustbutaudit tools install)")
+        scanner_missing("gitleaks and trivy are not installed (trustbutaudit tools install)")
 
 
 def planted() -> set[tuple[str, str]]:
@@ -91,10 +92,20 @@ def test_vulnerable_shop_finds_every_planted_issue(tmp_path: Path) -> None:
 
 
 def test_clean_shop_exits_0(tmp_path: Path) -> None:
+    """Nothing planted is found, and nothing but package advisories.
+
+    Advisories against the clean shop's pins appear whenever Trivy's database
+    learns of a new one, so they are left out here. The vulnerable shop's test
+    proves the package check works (CVE-2022-29217).
+    """
     code, data = json_scan(CLEAN, tmp_path / "report.json")
     assert data["errors"] == []
+    findings = data["findings"]
+    assert isinstance(findings, list)
     assert not (planted() & found(data))
-    assert code == 0
+    assert [f for f in findings if f["category"] != "dependency"] == []
+    # Exit 1 is allowed only when it comes from those advisories.
+    assert code == 0 or findings
 
 
 def test_after_baseline_create_next_scan_exits_0(tmp_path: Path) -> None:

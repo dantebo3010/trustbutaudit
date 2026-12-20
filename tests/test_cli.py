@@ -17,6 +17,7 @@ from scan_helpers import (
     missing,
     opts,
     report,
+    scanner_missing,
 )
 
 from trustbutaudit import cli, scan, toolchain
@@ -721,7 +722,7 @@ def _real_tool(name: str) -> ToolInfo | None:
 def test_real_gitleaks_finds_a_fake_key(tmp_path: Path) -> None:
     tool = _real_tool("gitleaks")
     if tool is None:
-        pytest.skip("gitleaks is not installed (trustbutaudit tools install)")
+        scanner_missing("gitleaks is not installed (trustbutaudit tools install)")
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "conf.py").write_text(
         'aws_access_key_id = "AKIA' + "QWERTYUIOPASDFGH" + '"\n'
@@ -739,7 +740,7 @@ def test_real_gitleaks_finds_a_fake_key(tmp_path: Path) -> None:
 def test_real_trivy_offline_runs_or_says_why(tmp_path: Path) -> None:
     tool = _real_tool("trivy")
     if tool is None:
-        pytest.skip("trivy is not installed (trustbutaudit tools install)")
+        scanner_missing("trivy is not installed (trustbutaudit tools install)")
     o = opts(
         tmp_path,
         tools={"trivy": tool},
@@ -787,7 +788,7 @@ def test_baseline_without_action_is_exit_2() -> None:
 def test_real_gitleaks_ignores_repo_settings(tmp_path: Path) -> None:
     tool = _real_tool("gitleaks")
     if tool is None:
-        pytest.skip("gitleaks is not installed")
+        scanner_missing("gitleaks is not installed")
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "conf.py").write_text('aws_access_key_id = "AKIA' + "QWERTYUIOPASDFGH" + '"\n')
@@ -803,3 +804,12 @@ def test_real_gitleaks_ignores_repo_settings(tmp_path: Path) -> None:
     assert r.errors == []
     assert [f.location.path for f in r.findings] == ["conf.py"]
     assert r.repo_scanner_settings == [".gitleaks.toml", ".gitleaksignore"]
+
+
+def test_scanner_missing_skips_or_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRUSTBUTAUDIT_REQUIRE_SCANNERS", raising=False)
+    with pytest.raises(pytest.skip.Exception):
+        scanner_missing("gitleaks is not installed")
+    monkeypatch.setenv("TRUSTBUTAUDIT_REQUIRE_SCANNERS", "1")
+    with pytest.raises(pytest.fail.Exception, match="must be there"):
+        scanner_missing("gitleaks is not installed")
