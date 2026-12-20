@@ -297,7 +297,13 @@ def run_scan(root: Path, cfg: Config, opts: ScanOptions) -> ScanReport:
     failed = {e.scanner for e in errors} | (set(ALL_SCANNERS) - set(selected))
     previous: Baseline | None = None
     if opts.base is not None:
-        if not gitutil.ref_exists(root, opts.base):
+        if not gitutil.is_repo(root):
+            notes.append(
+                f"{root.name or root} is not a git repository, so --base {opts.base} "
+                "was not used: every new finding counts and every accepted entry is "
+                "shown as new."
+            )
+        elif not gitutil.ref_exists(root, opts.base):
             notes.append(
                 f"The base commit {opts.base} was not found (a shallow clone?), so every "
                 "new finding counts and every accepted entry is shown as new."

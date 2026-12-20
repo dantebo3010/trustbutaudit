@@ -64,3 +64,13 @@ def test_read_file_at_non_utf8_returns_text(tmp_path: Path) -> None:
     git(tmp_path, "commit", "-q", "-m", "bin")
     out = read_file_at(tmp_path, "main", "bin.txt")
     assert out is not None and "ok" in out
+
+
+def test_is_repo(tmp_path: Path) -> None:
+    from trustbutaudit.gitutil import is_repo
+
+    assert is_repo(tmp_path) is False
+    make_repo(tmp_path)
+    assert is_repo(tmp_path) is True
+    (tmp_path / "sub").mkdir()
+    assert is_repo(tmp_path / "sub") is True

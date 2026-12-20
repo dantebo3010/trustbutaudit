@@ -278,6 +278,15 @@ def test_missing_base_ref_is_strict_and_said(git_repo: Path) -> None:
     assert any("no-such-ref" in c and "not found" in c for c in r.coverage)
 
 
+def test_base_outside_a_git_repo_says_so(tmp_path: Path) -> None:
+    repo = tmp_path / "plain"
+    repo.mkdir()
+    r = run_scan(repo, Config(), opts(tmp_path, all_fakes(), base="main"))
+    notes = [c for c in r.coverage if "main" in c]
+    assert len(notes) == 1
+    assert "not a git repository" in notes[0] and "shallow" not in notes[0]
+
+
 def test_advisory_on_untouched_lockfile_does_not_block(git_repo: Path) -> None:
     dep = finding("CVE-1", "high", "high", "requirements.txt", 1, category="dependency")
     r = run_scan(git_repo, Config(), opts(git_repo, all_fakes(trivy=[dep]), base="main"))
@@ -774,18 +783,9 @@ def test_baseline_without_action_is_exit_2() -> None:
     assert main(["baseline"]) == 2
 
 
-def _verified_scratch_tool(name: str) -> ToolInfo | None:
-    cache = Path("/tmp/claude-1000/s/192791373343/scratchpad/task10/xdg/trustbutaudit")
-    lock = toolchain.load_lock()
-    path = toolchain.verified_path(name, lock, cache) or toolchain.verified_path(
-        name, lock, toolchain.cache_dir()
-    )
-    return ToolInfo(name, path, str(lock[name]["version"]), False) if path else None
-
-
 @pytest.mark.integration
 def test_real_gitleaks_ignores_repo_settings(tmp_path: Path) -> None:
-    tool = _verified_scratch_tool("gitleaks")
+    tool = _real_tool("gitleaks")
     if tool is None:
         pytest.skip("gitleaks is not installed")
     repo = tmp_path / "repo"

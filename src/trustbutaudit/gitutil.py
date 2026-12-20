@@ -30,6 +30,12 @@ def _ref_exists(root: Path, ref: str) -> bool:
     return _git(root, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]) is not None
 
 
+def is_repo(root: Path) -> bool:
+    """True if `root` is inside a git work tree."""
+    out = _git(root, ["rev-parse", "--is-inside-work-tree"])
+    return out is not None and out.strip() == "true"
+
+
 def ref_exists(root: Path, ref: str) -> bool:
     """True if `ref` names a commit git can see (it may be missing in a shallow clone)."""
     return _ref_exists(root, ref)
