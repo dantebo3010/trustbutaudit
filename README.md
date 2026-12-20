@@ -11,6 +11,8 @@ A command line tool, with a GitHub Action, that checks a code repository while i
 - insecure code and configuration
 - personal data reaching logs, outside services or AI models
 - risky use of AI model output
+- AI agents given dangerous tools without a human approval step
+- untrusted content, such as web pages, emails or uploads, placed into prompts
 
 It runs trusted open-source scanners, adds its own privacy and AI checks, and gives one report. Each privacy finding points to the parts of India's DPDP Act and the EU's GDPR that a person should review.
 

@@ -21,7 +21,7 @@ It is also a portfolio project for a GenAI Tech Lead role, so the owner must be 
 **Goals**
 1. One command produces one merged and prioritised report for a repository in any language.
 2. A live system can adopt it without fixing its whole backlog: only new issues fail the build.
-3. About ten privacy and AI checks of our own, for Python first, with measured precision.
+3. Twelve privacy and AI checks of our own, for Python first, with measured precision.
 4. Legal mappings and rules are plain files that contributors can edit.
 5. Code stays on the machine where the tool runs.
 
@@ -284,6 +284,8 @@ Order: new before accepted, then severity, confidence and path. Low-confidence f
 
 All are for Python, and each ships with bad and good samples.
 
+AI005 and AI006 were added by the owner on 20 December 2026, so that the tool audits AI systems as well as the data they receive. AI005 starts with the tool APIs of LangChain, LangGraph, the OpenAI Agents SDK, the Anthropic SDK and MCP servers written in Python. AI006 asks a question rather than accusing: separating data from instructions reduces prompt injection risk but does not remove it.
+
 | Id | Detects | Likely false positives | Severity / confidence |
 |---|---|---|---|
 | **PD001** | Personal data reaching `logging`, `print` or `structlog` | Values already masked; misleading field names | High / medium |
@@ -296,6 +298,8 @@ All are for Python, and each ships with bad and good samples.
 | **AI002** | Model output reaching `eval`, `exec`, a shell or raw SQL | Sandboxed execution | Critical / high |
 | **AI003** | Model output marked as safe HTML (`mark_safe`, `Markup`) | Output cleaned by a sanitiser we do not know | High / high |
 | **AI004** | Whole prompts or responses written to logs | Test or evaluation code | Medium / medium |
+| **AI005** | An AI agent given a dangerous tool (shell, code execution, file deletion, payments, sending email, writing to a database) with no human approval step | Tools that are sandboxed or read-only; approval done outside the code we can see | High / medium |
+| **AI006** | Untrusted content (fetched web pages, email bodies, uploaded files, database text written by users, tool results) placed into a prompt without being marked or separated as data | Content from trusted internal sources; prompts that already wrap it in clear delimiters | Medium / low at first, until measured |
 
 These confidence levels are starting guesses. Measurement replaces them (section 16).
 
@@ -319,7 +323,7 @@ points:
     ref: "Section 8(5)"
     summary: "Protect personal data with reasonable security safeguards."
     ask: "Who can read these logs, and how long are they kept?"
-    checks: [PD001, PD004, PD005, PD006, AI002, AI003, AI004]
+    checks: [PD001, PD004, PD005, PD006, AI002, AI003, AI004, AI005]
     applies_from: 2027-05-13
     certainty: arguable    # settled | arguable | open
     verified: true         # section number and meaning checked against the official text
@@ -339,7 +343,7 @@ points:
 | DPDP s.5 | Notice: which data, for which purpose | PD002, PD003 |
 | DPDP s.6(1) | Consent covers only data necessary for the purpose | PD002, PD003 |
 | DPDP s.8(2) | A processor may be used only under a valid contract | PD002, PD003 |
-| DPDP s.8(5) | Reasonable security safeguards | PD001, PD004, PD005, PD006, AI002, AI003, AI004, secrets |
+| DPDP s.8(5) | Reasonable security safeguards | PD001, PD004, PD005, PD006, AI002, AI003, AI004, AI005, AI006, secrets |
 | DPDP s.8(7) | Erase when the purpose is over, including at the processor | PD002, AI004 |
 | DPDP s.9 | Children's data needs verifiable parental consent | Any finding with category `child` |
 | DPDP s.16 | Government may restrict transfers to named countries | PD002, PD003 |
@@ -348,7 +352,7 @@ points:
 | GDPR Art. 9 | Special categories of data | Any finding with category `health` |
 | GDPR Art. 25 | Data protection by design and by default | PD004, PD006 |
 | GDPR Art. 28 | Processor | PD002, PD003 |
-| GDPR Art. 32 | Security of processing | PD001, PD005, PD006, AI002, AI003, AI004, secrets |
+| GDPR Art. 32 | Security of processing | PD001, PD005, PD006, AI002, AI003, AI004, AI005, AI006, secrets |
 | GDPR Art. 44 | General principle for transfers | PD002, PD003 |
 
 Dependency and configuration findings link to the security points only when severity is high or critical. Otherwise every line of the report repeats the same law.
@@ -484,7 +488,7 @@ jobs:
 **Passing samples is not precision.** We write the samples, so they only show that nothing has broken. Precision is measured separately:
 
 1. Choose at least 5 public, openly licensed Python projects that were not used while writing the rules. Record the exact commits.
-2. Run our ten checks. Label up to 50 random findings per check as *useful*, *right but not useful* or *wrong*, with a one-line reason. Labels are given without seeing the tool's confidence.
+2. Run our twelve checks. Label up to 50 random findings per check as *useful*, *right but not useful* or *wrong*, with a one-line reason. Labels are given without seeing the tool's confidence.
 3. Publish, per check: findings, number labelled, precision. Small counts are stated plainly.
 4. Keep the labels in the repo, so anyone can dispute them.
 5. Each confirmed wrong finding becomes a `good/` sample. After rules change because of a project, that project no longer counts as unseen, and a new one takes its place.
@@ -522,18 +526,18 @@ If labelling turns up what looks like a real vulnerability in someone's project,
 
 ## 18. Milestones
 
-About six weekends of the owner's time, including reading and understanding the code.
+About seven weekends of the owner's time, including reading and understanding the code.
 
 | Weekend | Result | Done when |
 |---|---|---|
 | 1 | **Risk test:** personal data index, PD001 and PD002 through Opengrep on a public Django project; speed measured | We know whether section 8 works, or use the fallback |
 | 2 | Findings, pipeline, terminal and JSON reports, pinned installer, Gitleaks adapter | One command finds planted secrets, PD001 and PD002 |
 | 3 | Trivy and Bandit adapters, merging, baseline, exit codes | `vulnerable-shop` gives one clean report; after a baseline the next run exits 0 |
-| 4 | The other eight checks | All samples pass |
-| 5 | Mappings, SARIF and Markdown, GitHub Action | A test pull request fails on a new issue only |
-| 6 | Precision measurement, README with a 30-second demo, contributor guide, release 0.1 | Someone new can install and run it from the README |
+| 4–5 | The other ten checks, including AI005 and AI006 | All samples pass |
+| 6 | Mappings, SARIF and Markdown, GitHub Action | A test pull request fails on a new issue only |
+| 7 | Precision measurement, README with a 30-second demo, contributor guide, release 0.1 | Someone new can install and run it from the README |
 
-If time runs short, cut PD005, PD006 and AI004 first. Do not cut the baseline, redaction or the precision table.
+If time runs short, cut PD005, PD006 and AI004 first. Keep AI005 and AI006: they are what makes this an AI system audit. Do not cut the baseline, redaction or the precision table.
 
 **Later, in likely order:** TypeScript rules, pre-commit hook, editor extension, optional AI triage.
 
