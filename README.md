@@ -1,4 +1,4 @@
-# audittool (placeholder name)
+# trustbutaudit
 
 **Status: design stage. There is no working tool here yet.** This repository holds the design and use cases. Commands and output shown in these files are planned, not real.
 
@@ -15,7 +15,7 @@ A command line tool, with a GitHub Action, that checks a code repository while i
 It runs trusted open-source scanners, adds its own privacy and AI checks, and gives one report. Each privacy finding points to the parts of India's DPDP Act and the EU's GDPR that a person should review.
 
 ```
-audittool scan .
+trustbutaudit scan .
 ```
 
 ## Who it helps

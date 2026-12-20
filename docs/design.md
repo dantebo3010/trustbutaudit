@@ -1,6 +1,6 @@
 # Design: a local-first code audit tool for security, privacy and AI use
 
-Status: draft for approval. Date: 20 December 2026. Placeholder name: **`audittool`**. Use cases: [use-cases.md](use-cases.md).
+Status: draft for approval. Date: 20 December 2026. Placeholder name: **`trustbutaudit`**. Use cases: [use-cases.md](use-cases.md).
 
 Contents: 1 Intent · 2 Goals · 3 Languages · 4 Constraints · 5 Approaches · 6 Lessons from earlier projects · 7 Licences and scanners · 8 Architecture · 9 Findings · 10 Checks · 11 Legal mapping · 12 Baseline · 13 Commands · 14 Installing scanners · 15 GitHub Action · 16 Testing · 17 Contributors · 18 Milestones · 19 Risks · 20 Verified facts · 21 Calls to check · 22 Name
 
@@ -8,7 +8,7 @@ Contents: 1 Intent · 2 Goals · 3 Languages · 4 Constraints · 5 Approaches ·
 
 Teams ship code that leaks secrets, uses vulnerable packages, writes personal data to logs or sends it to AI models. They often find out after release. Good scanners exist, but a small team has to choose, install and read several of them, and then work out which findings touch data protection duties.
 
-`audittool` runs trusted scanners and its own privacy and AI checks, then gives one short report: what is wrong, where, how to fix it, and which DPDP or GDPR point a person should review. It runs on a laptop and on each pull request.
+`trustbutaudit` runs trusted scanners and its own privacy and AI checks, then gives one short report: what is wrong, where, how to fix it, and which DPDP or GDPR point a person should review. It runs on a laptop and on each pull request.
 
 Why now: most DPDP duties for businesses start on 13 May 2027.
 
@@ -179,7 +179,7 @@ So:
 ## 8. Architecture
 
 ```
-                audittool scan .
+                trustbutaudit scan .
                       |
             config + file discovery
                       |
@@ -355,7 +355,7 @@ Dependency and configuration findings link to the security points only when seve
 
 ## 12. Baseline: only new issues fail
 
-`audittool baseline create` writes `.audittool/baseline.json`, which is committed:
+`trustbutaudit baseline create` writes `.trustbutaudit/baseline.json`, which is committed:
 
 ```json
 {"version": 1,
@@ -381,7 +381,7 @@ Without a baseline, every finding is `new`.
 
 `new_check` lets a team upgrade the tool without a surprise red build. The warning shows how many findings are waiting, so it cannot be missed.
 
-**Accepting one finding:** `audittool baseline accept FINGERPRINT --reason "..." [--expires DATE]`. A reason is required. A unique short prefix of the fingerprint works.
+**Accepting one finding:** `trustbutaudit baseline accept FINGERPRINT --reason "..." [--expires DATE]`. A reason is required. A unique short prefix of the fingerprint works.
 
 **A pull request could hide an issue by adding it to the baseline.** We cannot fully prevent that, so we make it visible: the report begins with "This change accepts 2 new findings" and their reasons. The docs recommend a CODEOWNERS entry for the file.
 
@@ -392,14 +392,14 @@ Without a baseline, every finding is `new`.
 ## 13. Command line, config and exit codes
 
 ```
-audittool scan [PATH]        --format terminal|json|sarif|markdown  --output FILE
+trustbutaudit scan [PATH]        --format terminal|json|sarif|markdown  --output FILE
                              --base REF  --fail-on critical|high|medium|low|none
                              --only secrets,deps,misconfig,code,privacy,ai
                              --all  --offline  --rules DIR  --system-tools
-audittool baseline create|update|accept
-audittool tools install|list|verify
-audittool explain PD002      what it finds, how to fix it, review points
-audittool doctor             what is installed, and what would not be checked
+trustbutaudit baseline create|update|accept
+trustbutaudit tools install|list|verify
+trustbutaudit explain PD002      what it finds, how to fix it, review points
+trustbutaudit doctor             what is installed, and what would not be checked
 ```
 
 | Exit code | Meaning |
@@ -409,7 +409,7 @@ audittool doctor             what is installed, and what would not be checked
 | 2 | Wrong usage or config |
 | 3 | Incomplete: a required scanner is missing or failed. Wins over 0 and 1; findings are still shown |
 
-`.audittool/config.yml` is optional:
+`.trustbutaudit/config.yml` is optional:
 
 ```yaml
 fail_on: high
@@ -436,7 +436,7 @@ A command line option wins over the config file. An unknown key is an error, so 
 In March 2026 attackers [changed 75 of 76 version tags](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise/) of Trivy's GitHub Action to malicious code. [Trivy's advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23) covers the wider incident, which also reached the Trivy program itself. An audit tool must not become the way in. So:
 
 1. `toolchain.lock` ships with our release and holds the exact version, download address and SHA-256 for each scanner and platform.
-2. `audittool tools install` downloads to a user cache folder and checks the SHA-256 before unpacking or running. A mismatch stops with exit code 3.
+2. `trustbutaudit tools install` downloads to a user cache folder and checks the SHA-256 before unpacking or running. A mismatch stops with exit code 3.
 3. Scanners never update themselves. A version change is a reviewed pull request, at least 7 days after the upstream release, except for urgent security fixes.
 4. When changing the lock file, the maintainer also verifies the upstream signature where there is one. Opengrep and Trivy publish them.
 5. A scanner already on the user's PATH is used only with `--system-tools`, and the report shows its version.
@@ -463,7 +463,7 @@ jobs:
     steps:
       - uses: actions/checkout@<full commit SHA>
         with: {fetch-depth: 0}
-      - uses: <owner>/audittool@<full commit SHA>
+      - uses: <owner>/trustbutaudit@<full commit SHA>
 ```
 
 - A thin wrapper: install the tool and scanners, scan with the base branch, write the Markdown report to the job summary.
@@ -513,8 +513,8 @@ If labelling turns up what looks like a real vulnerability in someone's project,
 | New rule, or a rule for another language | Rule file with bad and good samples | People who know the language |
 | New scanner adapter | Python class and saved outputs | Experienced Python developers |
 
-- `audittool dev new-check` creates the files for a check.
-- Plugins are Python packages registered through entry points: `audittool.adapters`, `audittool.detectors`, `audittool.reporters`. Rule packs are packages with only YAML.
+- `trustbutaudit dev new-check` creates the files for a check.
+- Plugins are Python packages registered through entry points: `trustbutaudit.adapters`, `trustbutaudit.detectors`, `trustbutaudit.reporters`. Rule packs are packages with only YAML.
 - **DCO:** every commit carries a `Signed-off-by` line (`git commit -s`), by which the author confirms the [Developer Certificate of Origin](https://developercertificate.org/): they have the right to submit the work under Apache-2.0. CI checks for it.
 - Each pull request says whether AI helped. No rules copied from Semgrep's registry, and no code copied from the projects in section 6.
 - A mapping change needs an official link, and a second person sets `verified: true`.
@@ -586,12 +586,8 @@ AI triage would let a model suggest whether a finding is real. It would be off b
 
 ## 22. Name
 
-None of these was registered on PyPI or npm on 20 December 2026. Trademarks were not checked.
+**trustbutaudit**, picked by the owner on 20 December 2026. It plays on "trust, but verify": use AI, but check it.
 
-| Name | Note |
-|---|---|
-| **auditlane** | Suggested: short, and fits "an audit lane in CI" |
-| **privaudit** | Clear, but suggests privacy only |
-| **repoprivacy** | Plain, but also suggests privacy only |
+Checked that day: no package of this name on PyPI or npm, no GitHub repository found, and no site at .com, .io, .dev or .ai.
 
-GitHub already has a few small repositories called `auditlane` (5) and `privaudit` (9).
+**Open risk:** "TRUST BUT VERIFY" is a US trademark for monitoring computer systems for security purposes (registration 3371855, FairWarning IP, LLC). Third-party databases list it as registered and renewed. The wording differs and the phrase is common, but the field is close. The trademark registers (USPTO, IP India, TMview) must be searched before the first public release, and a trademark lawyer asked before any paid version. `trustitwith` is the fallback name.

@@ -13,7 +13,7 @@ Contents: [1. Solo developer](#1-solo-developer-before-launch) · [2. Small busi
 **They run**
 
 ```
-audittool scan .
+trustbutaudit scan .
 ```
 
 **They see** *(illustrative)*
@@ -46,8 +46,8 @@ Flags points to review. Not legal advice and not proof of compliance.
 **They run**
 
 ```
-audittool scan . --format markdown --output report.md
-audittool explain PD004
+trustbutaudit scan . --format markdown --output report.md
+trustbutaudit explain PD004
 ```
 
 **They see** *(illustrative)*
@@ -81,13 +81,13 @@ Not covered: 310 JavaScript files had secret checks only.
 **They run** once for each repository:
 
 ```
-audittool baseline create
+trustbutaudit baseline create
 ```
 
 and then, through the GitHub Action, on each pull request:
 
 ```
-audittool scan . --base origin/main --format markdown
+trustbutaudit scan . --base origin/main --format markdown
 ```
 
 **They see** *(illustrative)*
@@ -123,7 +123,7 @@ The build fails with exit code 1.
 **They run**
 
 ```
-audittool scan . --only privacy,ai --base origin/main
+trustbutaudit scan . --only privacy,ai --base origin/main
 ```
 
 **They see** *(illustrative)*
@@ -153,9 +153,9 @@ HIGH      Model output shown as trusted HTML           support/render.py:12    A
 **They run**
 
 ```
-audittool tools install
-audittool scan ./client-repo --offline --all --format json --output findings.json
-audittool scan ./client-repo --offline --format markdown --output summary.md
+trustbutaudit tools install
+trustbutaudit scan ./client-repo --offline --all --format json --output findings.json
+trustbutaudit scan ./client-repo --offline --format markdown --output summary.md
 ```
 
 **They see** *(illustrative)*
@@ -187,8 +187,8 @@ Vulnerability database is 6 days old.
 **They run** it on the sample app that will come with the project:
 
 ```
-audittool scan samples/vulnerable-shop
-audittool explain AI003
+trustbutaudit scan samples/vulnerable-shop
+trustbutaudit explain AI003
 ```
 
 **They see** *(illustrative)*
