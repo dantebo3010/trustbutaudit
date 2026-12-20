@@ -37,3 +37,12 @@ def test_dependency_fields_round_trip():
 def test_orders():
     assert SEVERITY_ORDER["critical"] > SEVERITY_ORDER["high"] > SEVERITY_ORDER["low"]
     assert CONFIDENCE_ORDER["high"] > CONFIDENCE_ORDER["medium"] > CONFIDENCE_ORDER["low"]
+
+
+def test_aliases_round_trip_and_are_omitted_when_empty():
+    f = make_finding()
+    assert "aliases" not in f.to_dict()
+    f.aliases = ["v1:b"]
+    d = f.to_dict()
+    assert d["aliases"] == ["v1:b"]
+    assert Finding.from_dict(d) == f

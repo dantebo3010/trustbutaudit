@@ -1,9 +1,13 @@
 from dataclasses import replace
+from datetime import date
 
 from conftest import make_finding
 
+from trustbutaudit.baseline import Baseline, BaselineEntry, accept, apply_baseline, scanner_for_id
 from trustbutaudit.findings import Finding, Location
 from trustbutaudit.pipeline import merge, rank
+
+TODAY = date(2026, 12, 20)
 
 
 def at(f: Finding, path: str, line: int) -> Finding:
@@ -17,6 +21,7 @@ def test_same_fingerprint_is_one_finding() -> None:
     assert len(out) == 1
     assert out[0].severity == "critical"
     assert out[0].sources == ["opengrep:PD001", "other:X"]
+    assert out[0].aliases == []
 
 
 def test_merge_same_line_two_tools_keeps_both_sources_and_higher_severity() -> None:
@@ -26,7 +31,7 @@ def test_merge_same_line_two_tools_keeps_both_sources_and_higher_severity() -> N
     )
     out = merge([a, b])
     assert len(out) == 1
-    assert out[0].sources == ["opengrep:PD001", "bandit:B1"]
+    assert out[0].sources == ["bandit:B1", "opengrep:PD001"]
     assert (out[0].severity, out[0].confidence) == ("high", "high")
 
 
@@ -102,3 +107,50 @@ def test_rank_order() -> None:
     )
     out = rank([acc_crit, new_low, new_high_med, new_high_hi, new_high_hi_a])
     assert [f.fingerprint for f in out] == ["5", "4", "3", "1", "2"]
+
+
+def _secret_and_bandit() -> tuple[Finding, Finding]:
+    secret = replace(
+        make_finding(), id="SECRET", fingerprint="v1:s", category="secret", sources=["gitleaks:aws"]
+    )
+    bandit = replace(
+        make_finding(),
+        id="BANDIT-B105",
+        fingerprint="v1:b",
+        category="code",
+        sources=["bandit:B105"],
+    )
+    return secret, bandit
+
+
+def test_merge_is_identical_for_both_input_orders_and_keeps_alias() -> None:
+    secret, bandit = _secret_and_bandit()
+    assert merge([secret, bandit]) == merge([bandit, secret])
+    assert merge([secret, bandit])[0].aliases == ["v1:b"]
+    a = replace(make_finding(), sources=["opengrep:PD001"], severity="high")
+    b = replace(a, id="X1", fingerprint="v1:other", sources=["bandit:B1"])
+    assert merge([a, b]) == merge([b, a])
+    assert merge([a, b])[0].id == "X1"  # same severity and confidence: tool name "bandit" first
+
+
+def test_higher_severity_wins_regardless_of_order() -> None:
+    a = replace(make_finding(), sources=["opengrep:PD001"], severity="low")
+    b = replace(a, id="X1", fingerprint="v1:other", sources=["bandit:B1"], severity="high")
+    assert merge([a, b])[0].id == "X1" and merge([b, a])[0].id == "X1"
+
+
+def test_baseline_survives_a_second_scanner_firing_and_stopping() -> None:
+    secret, bandit = _secret_and_bandit()
+    merged = merge([secret, bandit])
+    # Scenario 1: bandit was accepted alone; gitleaks now fires too.
+    old = Baseline(1, {}, [BaselineEntry("v1:b", "BANDIT-B105", "support/views.py", "r")])
+    r = apply_baseline(merged, old, {}, TODAY, set(), lambda e: scanner_for_id(e.id))
+    assert [f.status for f in r.findings] == ["accepted"] and r.fixed == []
+    # Scenario 2: baseline holds the merged finding; only bandit fires now.
+    saved = accept(Baseline(1, {}, []), "v1:s", "r", None, merged)
+    assert saved.entries[0].aliases == ["v1:b"]
+    r = apply_baseline([bandit], saved, {}, TODAY, set(), lambda e: scanner_for_id(e.id))
+    assert [f.status for f in r.findings] == ["accepted"] and r.fixed == []
+    # And with only the secret firing.
+    r = apply_baseline([secret], saved, {}, TODAY, set(), lambda e: scanner_for_id(e.id))
+    assert [f.status for f in r.findings] == ["accepted"] and r.fixed == []

@@ -1,6 +1,6 @@
 """The Finding data model (design section 9)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 Severity = Literal["critical", "high", "medium", "low"]
@@ -51,6 +51,7 @@ class Finding:
     installed_version: str | None = None
     fixed_version: str | None = None
     advisory: str | None = None
+    aliases: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -79,6 +80,8 @@ class Finding:
             value = getattr(self, name)
             if value is not None:
                 d[name] = value
+        if self.aliases:
+            d["aliases"] = list(self.aliases)
         return d
 
     @classmethod
@@ -100,5 +103,6 @@ class Finding:
             sources=list(d.get("sources", [])),
             review_points=list(d.get("review_points", [])),
             status=cast(Status, d.get("status", "new")),
+            aliases=list(d.get("aliases", [])),
             **{name: d.get(name) for name in _DEPENDENCY_FIELDS},
         )

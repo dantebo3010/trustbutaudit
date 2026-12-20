@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,7 @@ class BaselineEntry:
     reason: str
     accepted_by: str | None = None
     expires: date | None = None
+    aliases: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -100,6 +101,9 @@ def load_baseline(path: Path) -> Baseline | None:
                 expires = date.fromisoformat(expires_raw)
             except ValueError as exc:
                 raise _bad(path, f"bad date {expires_raw!r}") from exc
+        aliases_raw = item.get("aliases", [])
+        if not isinstance(aliases_raw, list) or not all(isinstance(a, str) for a in aliases_raw):
+            raise _bad(path, "'aliases' must be a list of fingerprints")
         entries.append(
             BaselineEntry(
                 fingerprint=str(_text(path, item, "fingerprint")),
@@ -108,23 +112,24 @@ def load_baseline(path: Path) -> Baseline | None:
                 reason=str(_text(path, item, "reason")),
                 accepted_by=_text(path, item, "accepted_by", optional=True),
                 expires=expires,
+                aliases=list(aliases_raw),
             )
         )
     return Baseline(version=version, checks=dict(checks), entries=entries)
 
 
 def _entry_json(e: BaselineEntry) -> str:
-    return json.dumps(
-        {
-            "accepted_by": e.accepted_by,
-            "expires": e.expires.isoformat() if e.expires else None,
-            "fingerprint": e.fingerprint,
-            "id": e.id,
-            "path": e.path,
-            "reason": e.reason,
-        },
-        ensure_ascii=False,
-    )
+    data: dict[str, Any] = {
+        "accepted_by": e.accepted_by,
+        "expires": e.expires.isoformat() if e.expires else None,
+        "fingerprint": e.fingerprint,
+        "id": e.id,
+        "path": e.path,
+        "reason": e.reason,
+    }
+    if e.aliases:
+        data["aliases"] = sorted(e.aliases)
+    return json.dumps(dict(sorted(data.items())), ensure_ascii=False)
 
 
 def save_baseline(b: Baseline, path: Path) -> None:
@@ -157,11 +162,17 @@ def apply_baseline(
     if baseline is None:
         return BaselineResult([replace(f, status="new") for f in findings], [], [])
 
-    by_fingerprint = {e.fingerprint: e for e in baseline.entries}
+    by_fingerprint: dict[str, BaselineEntry] = {}
+    for e in baseline.entries:
+        for fp in (e.fingerprint, *e.aliases):
+            by_fingerprint.setdefault(fp, e)
     out: list[Finding] = []
     matched: set[str] = set()
     for f in findings:
-        entry = by_fingerprint.get(f.fingerprint)
+        entry = next(
+            (by_fingerprint[fp] for fp in (f.fingerprint, *f.aliases) if fp in by_fingerprint),
+            None,
+        )
         if entry is not None:
             matched.add(entry.fingerprint)
             expired = entry.expires is not None and today > entry.expires
@@ -210,6 +221,7 @@ def accept(
         reason=reason.strip(),
         accepted_by=None,
         expires=expires,
+        aliases=sorted(finding.aliases),
     )
     kept = [e for e in b.entries if e.fingerprint != entry.fingerprint]
     return Baseline(version=b.version, checks=dict(b.checks), entries=[*kept, entry])

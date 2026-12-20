@@ -55,3 +55,12 @@ def test_read_file_at(tmp_path: Path) -> None:
     (tmp_path / "requirements.txt").write_text("changed\n")
     assert read_file_at(tmp_path, "main", "requirements.txt") == "flask==1.0\n"
     assert read_file_at(tmp_path, "main", "absent.txt") is None
+
+
+def test_read_file_at_non_utf8_returns_text(tmp_path: Path) -> None:
+    make_repo(tmp_path)
+    (tmp_path / "bin.txt").write_bytes(b"\xff\xfe ok\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "bin")
+    out = read_file_at(tmp_path, "main", "bin.txt")
+    assert out is not None and "ok" in out

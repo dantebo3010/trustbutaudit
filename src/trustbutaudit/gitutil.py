@@ -13,6 +13,7 @@ def _git(root: Path, args: list[str]) -> str | None:
             cwd=root,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=_TIMEOUT_SECONDS,
             check=False,
         )

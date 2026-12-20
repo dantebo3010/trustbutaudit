@@ -211,3 +211,23 @@ def test_scanner_for_id() -> None:
     assert scanner_for_id("AI003") == "privacy"
     assert scanner_for_id("CVE-2024-1") == "trivy"
     assert scanner_for_id("AVD-AWS-0001") == "trivy"
+
+
+def test_aliases_round_trip_through_save_and_load(tmp_path: Path) -> None:
+    e = BaselineEntry("v1:s", "SECRET", "a.py", "r", None, None, ["v1:z", "v1:b"])
+    p = tmp_path / "baseline.json"
+    save_baseline(Baseline(1, {}, [e, entry_for(make_finding())]), p)
+    first = p.read_bytes()
+    loaded = load_baseline(p)
+    assert loaded is not None
+    assert [x.aliases for x in loaded.entries] == [["v1:b", "v1:z"], []]
+    assert b'"aliases"' in first and first.count(b'"aliases"') == 1
+    save_baseline(loaded, p)
+    assert p.read_bytes() == first
+
+
+def test_bad_aliases_raise(tmp_path: Path) -> None:
+    p = tmp_path / "baseline.json"
+    p.write_text(ENTRY_INT_DATE.replace('"expires": 5', '"aliases": [1]'))
+    with pytest.raises(ValueError, match="aliases"):
+        load_baseline(p)
