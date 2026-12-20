@@ -15,6 +15,13 @@ Exact commands (Bandit 1.9.4):
 
       python -m bandit -r <target> -f json -q -o <out_dir>/output
 
+  `BanditAdapter(exclude, skip_dirs)` adds `-x PATTERNS`: for each skipped
+  folder name `<target>/<name>/*` and `<target>/*/<name>/*`, and for each
+  config `exclude` pattern `<target>/<pattern>`. Bandit matches these with
+  `fnmatch` on the full path (where `*` also matches `/`), so our own checks
+  and Bandit skip the same files. A pattern holding a comma is left out,
+  because `-x` is a comma-separated list.
+
 Bandit exits 1 when it finds issues, so 0 and 1 are both fine.
 
 Bandit's JSON has no function name, so for the fingerprint we read the flagged
@@ -26,9 +33,11 @@ a fixed sentence, because Bandit puts the password itself in their text.
 """
 
 import ast
+import glob
 import json
 import re
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -100,7 +109,21 @@ class BanditAdapter:
     areas: tuple[Area, ...] = ("code",)
     ok_exit_codes = frozenset({0, 1})
 
+    def __init__(self, exclude: Sequence[str] = (), skip_dirs: Iterable[str] = ()) -> None:
+        self.exclude = list(exclude)
+        self.skip_dirs = sorted(skip_dirs)
+
+    def _excludes(self, target: Path) -> list[str]:
+        root = glob.escape(str(target))
+        patterns: list[str] = []
+        for name in self.skip_dirs:
+            patterns += [f"{root}/{name}/*", f"{root}/*/{name}/*"]
+        patterns += [f"{root}/{p}" for p in self.exclude]
+        return [p for p in patterns if "," not in p]
+
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
+        excludes = self._excludes(target)
+        extra = ["-x", ",".join(excludes)] if excludes else []
         return [
             str(tool.path),
             "-m",
@@ -112,6 +135,7 @@ class BanditAdapter:
             "-q",
             "-o",
             str(out_dir / "output"),
+            *extra,
         ]
 
     def parse(self, raw: bytes, target: Path) -> list[Finding]:

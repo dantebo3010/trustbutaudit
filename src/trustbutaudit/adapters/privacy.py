@@ -8,8 +8,10 @@ like to any other scanner::
 
 The config names the target, the settings from the user's config and the
 output file, `<out_dir>/output`: ``{"findings": [...], "incomplete": [[path,
-reason], ...]}``. `parse` returns the findings and keeps the incomplete files
-(parsed, but not checked) in `self.incomplete`.
+reason], ...], "not_parsed": [[path, reason], ...]}``. `parse` returns the
+findings, keeps the incomplete files (parsed, but not checked) in
+`self.incomplete` and the files the index could not parse in
+`self.not_parsed`.
 """
 
 import json
@@ -39,6 +41,8 @@ class PrivacyAdapter:
         self.ignore = list(ignore)
         # Files that parsed but could not be checked; filled by parse().
         self.incomplete: list[tuple[str, str]] = []
+        # Files the personal data index could not parse; filled by parse().
+        self.not_parsed: list[tuple[str, str]] = []
 
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
         config_path = out_dir / "config.json"
@@ -58,12 +62,8 @@ class PrivacyAdapter:
         data: Any = json.loads(raw)
         if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
             raise ValueError("privacy output has no findings list")  # noqa: TRY004
-        incomplete: Any = data.get("incomplete", [])
-        if not isinstance(incomplete, list) or not all(
-            isinstance(i, list) and len(i) == 2 and all(isinstance(x, str) for x in i)
-            for i in incomplete
-        ):
-            raise ValueError("privacy output has a bad incomplete list")
+        incomplete = _pairs(data, "incomplete")
+        not_parsed = _pairs(data, "not_parsed")
         findings: list[Finding] = []
         for item in data["findings"]:
             if not isinstance(item, dict):
@@ -72,5 +72,16 @@ class PrivacyAdapter:
                 findings.append(Finding.from_dict(item))
             except (KeyError, TypeError) as exc:
                 raise ValueError("privacy output has an incomplete finding") from exc
-        self.incomplete = [(str(i[0]), str(i[1])) for i in incomplete]
+        self.incomplete = incomplete
+        self.not_parsed = not_parsed
         return findings
+
+
+def _pairs(data: dict[str, Any], key: str) -> list[tuple[str, str]]:
+    """An optional list of [path, reason] pairs from the detector output."""
+    items: Any = data.get(key, [])
+    if not isinstance(items, list) or not all(
+        isinstance(i, list) and len(i) == 2 and all(isinstance(x, str) for x in i) for i in items
+    ):
+        raise ValueError(f"privacy output has a bad {key} list")
+    return [(str(i[0]), str(i[1])) for i in items]

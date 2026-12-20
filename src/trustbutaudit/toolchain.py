@@ -196,6 +196,56 @@ def resolve(tool: str, lock: Lock, cache: Path, system_tools: bool) -> ToolInfo 
     return None
 
 
+def _sha256_file(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def check_cached(tool: str, lock: Lock, cache: Path) -> tuple[Path | None, str]:
+    """The cached binary if it is safe to run, else None and the reason.
+
+    Safe means: the install marker exists, the archive it records has the
+    SHA-256 pinned in `lock`, and the binary still has the SHA-256 it had when
+    it was unpacked.
+    """
+    try:
+        path = _installed_path(tool, lock, cache)
+        expected = str(_entry(tool, lock)["sha256"]).lower()
+    except ToolUnavailable as exc:
+        return None, str(exc)
+    if not path.is_file():
+        return None, "is not installed. Run `trustbutaudit tools install`."
+    try:
+        note = json.loads(_marker(path).read_text(encoding="utf-8"))
+        ok = (
+            isinstance(note, dict)
+            and note.get("archive_sha256") == expected
+            and _sha256_file(path) == note.get("binary_sha256")
+        )
+    except (OSError, ValueError):
+        ok = False
+    if not ok or not os.access(path, os.X_OK):
+        return None, (
+            "the cached copy failed its SHA-256 check, so it was not run. "
+            "Run `trustbutaudit tools install` again."
+        )
+    return path, ""
+
+
+def verified_path(tool: str, lock: Lock, cache: Path) -> Path | None:
+    """The cached binary only if `check_cached` finds it safe."""
+    return check_cached(tool, lock, cache)[0]
+
+
+def system_tool(tool: str) -> ToolInfo | None:
+    """A scanner from PATH, with the version it reports. Used only with --system-tools."""
+    found = shutil.which(tool)
+    if not found:
+        return None
+    path = Path(found)
+    return ToolInfo(tool, path, _system_version(tool, path), True)
+
+
 def verify_all(lock: Lock, cache: Path) -> dict[str, bool]:
     """For each tool, is the cached binary still the one that was verified at install?"""
     result: dict[str, bool] = {}

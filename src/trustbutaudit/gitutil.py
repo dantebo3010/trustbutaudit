@@ -30,6 +30,11 @@ def _ref_exists(root: Path, ref: str) -> bool:
     return _git(root, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]) is not None
 
 
+def ref_exists(root: Path, ref: str) -> bool:
+    """True if `ref` names a commit git can see (it may be missing in a shallow clone)."""
+    return _ref_exists(root, ref)
+
+
 def read_file_at(root: Path, ref: str, path: str) -> str | None:
     """The text of `path` as it was at `ref`, or None if git cannot tell."""
     if not _ref_exists(root, ref):

@@ -15,6 +15,17 @@ Exact commands (Trivy 0.77.0):
       trivy fs --scanners vuln,misconfig --format json --quiet \\
           --output <out_dir>/output <target>
 
+Options set by trustbutaudit (`TrivyAdapter(offline, skip, cache_dir)`):
+
+* `--cache-dir DIR` when given, so the database age can be read from
+  `DIR/db/metadata.json`.
+* `--offline`: `--skip-db-update --skip-java-db-update --skip-check-update
+  --skip-vex-repo-update --offline-scan --skip-version-check`. Trivy 0.77.0
+  refuses `--skip-db-update` when it has no database yet ("cannot be
+  specified on the first run"), so the scan checks for the database first.
+* Each `exclude` pattern from the config as both `--skip-dirs` and
+  `--skip-files`.
+
 Trivy exits 0 even when it finds problems (we do not set `--exit-code`),
 so only 0 is fine.
 
@@ -25,6 +36,7 @@ so those get line 1.
 """
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -114,17 +126,41 @@ def _misconfig(item: dict[str, Any], path: str) -> Finding:
     )
 
 
+OFFLINE_OPTIONS = (
+    "--skip-db-update",
+    "--skip-java-db-update",
+    "--skip-check-update",
+    "--skip-vex-repo-update",
+    "--offline-scan",
+    "--skip-version-check",
+)
+
+
 class TrivyAdapter:
     name = "trivy"
     areas: tuple[Area, ...] = ("deps", "misconfig")
     ok_exit_codes = frozenset({0})
 
+    def __init__(
+        self,
+        offline: bool = False,
+        skip: Sequence[str] = (),
+        cache_dir: Path | None = None,
+    ) -> None:
+        self.offline = offline
+        self.skip = list(skip)
+        self.cache_dir = cache_dir
+
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
+        args = [str(tool.path), "fs", "--scanners", "vuln,misconfig"]
+        if self.cache_dir is not None:
+            args += ["--cache-dir", str(self.cache_dir)]
+        if self.offline:
+            args += OFFLINE_OPTIONS
+        for pattern in self.skip:
+            args += ["--skip-dirs", pattern, "--skip-files", pattern]
         return [
-            str(tool.path),
-            "fs",
-            "--scanners",
-            "vuln,misconfig",
+            *args,
             "--format",
             "json",
             "--quiet",

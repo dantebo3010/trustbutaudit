@@ -554,6 +554,7 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "findings": [f.to_dict() for f in findings],
                 "incomplete": [list(item) for item in incomplete],
+                "not_parsed": [list(item) for item in index.not_parsed],
             }
         ),
         encoding="utf-8",
