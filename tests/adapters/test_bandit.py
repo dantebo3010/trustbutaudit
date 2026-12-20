@@ -131,3 +131,27 @@ def test_command_uses_the_running_python(tmp_path: Path) -> None:
     assert args[:3] == [sys.executable, "-m", "bandit"]
     assert args[args.index("-o") + 1] == str(tmp_path / "output")
     assert args[args.index("-f") + 1] == "json"
+
+
+def _one(test_id: str, text: str) -> bytes:
+    import json
+
+    item = json.loads(fixture("two.json"))["results"][1]
+    item.update(test_id=test_id, issue_text=text)
+    return json.dumps({"results": [item]}).encode()
+
+
+@pytest.mark.parametrize("test_id", ["B105", "B106", "B107"])
+def test_password_value_never_reaches_a_finding(test_id: str) -> None:
+    raw = _one(test_id, "Possible hardcoded password: 'hunter2'")
+    (f,) = BanditAdapter().parse(raw, TARGET)
+    assert "hunter2" not in str(f.to_dict())
+    assert f.title == "Possible hardcoded password"
+    assert f.message.startswith("Possible hardcoded password")
+
+
+def test_quoted_value_in_other_checks_is_replaced() -> None:
+    raw = _one("B104", "Possible binding to all interfaces: 'secretvalue' and \"other1\"")
+    (f,) = BanditAdapter().parse(raw, TARGET)
+    assert "secretvalue" not in str(f.to_dict()) and "other1" not in str(f.to_dict())
+    assert f.title == "Possible binding to all interfaces: \u2026 and \u2026"

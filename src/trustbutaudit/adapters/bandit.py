@@ -20,11 +20,14 @@ Bandit exits 1 when it finds issues, so 0 and 1 are both fine.
 Bandit's JSON has no function name, so for the fingerprint we read the flagged
 line from the file and find the enclosing function with `ast` (parse only,
 the code is never run). If the file cannot be read or parsed, both are "".
-Bandit's own `code` field is never read.
+Bandit's own `code` field is never read. Quoted values in `issue_text` are
+replaced with an ellipsis, and the hardcoded-password checks (B105-B107) get
+a fixed sentence, because Bandit puts the password itself in their text.
 """
 
 import ast
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -39,6 +42,19 @@ BANDIT_CONFIDENCE: dict[str, Confidence] = {"HIGH": "high", "MEDIUM": "medium", 
 # Version of our own mapping of Bandit output, not the Bandit version.
 CHECK_VERSION = 1
 FIX = "Fix the flagged line or replace it with a safer call. See the Bandit link in the message."
+
+
+# B105, B106, B107 put the password text itself in issue_text.
+_PASSWORD_CHECKS = frozenset({"B105", "B106", "B107"})
+PASSWORD_TEXT = "Possible hardcoded password"
+_QUOTED = re.compile(r"""'[^']*'|"[^"]*\"""")
+
+
+def _safe_text(test_id: str, issue_text: str) -> str:
+    """Issue text with no literal values: a value must never enter a Finding."""
+    if test_id in _PASSWORD_CHECKS:
+        return PASSWORD_TEXT
+    return _QUOTED.sub("\u2026", issue_text)
 
 
 def _relative(file: str, target: Path) -> str:
@@ -118,7 +134,7 @@ class BanditAdapter:
             occurrence = seen[key]
             seen[key] += 1
             lines = item.get("line_range") or [line]
-            issue = str(item["issue_text"])
+            issue = _safe_text(str(item["test_id"]), str(item["issue_text"]))
             findings.append(
                 Finding(
                     id=check,

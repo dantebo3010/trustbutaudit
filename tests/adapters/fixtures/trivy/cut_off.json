@@ -5,7 +5,7 @@
   },
   "ReportID": "01a291b0-40f2-7961-af4c-8c82835a5f91",
   "CreatedAt": "2026-12-20T09:52:57.010617334+05:30",
-  "ArtifactName": "/tmp/claude-1000/s/192791373343/scratchpad/task6/in",
+  "ArtifactName": "/work/repo",
   "ArtifactType": "filesystem",
   "Results": [
     {
@@ -94,3 +94,5 @@
             },
             "redhat": {
               "V3Vector": "CVSS:3.0/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H",
+              "V3Score": 9
+            }
