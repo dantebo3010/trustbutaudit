@@ -264,6 +264,7 @@ Line numbers change too often, so they are not used.
 | Kind | SHA-256 of |
 |---|---|
 | Code, privacy, AI | check id, path, enclosing function, code line without spaces, occurrence number |
+| Bandit | check id, path, enclosing function, occurrence number. **No line text**: a comment or string on the line can hold a password |
 | Secret | check id, path, occurrence number. **Never the secret**: a hash of a weak secret can be guessed |
 | Dependency | advisory id, package, lockfile path |
 | Configuration | check id, path, resource name |

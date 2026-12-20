@@ -10,7 +10,6 @@ from trustbutaudit.adapters.bandit import (
     BANDIT_CONFIDENCE,
     BANDIT_SEVERITY,
     BanditAdapter,
-    fingerprint_input,
 )
 from trustbutaudit.findings import Finding
 from trustbutaudit.toolchain import ToolInfo
@@ -204,24 +203,37 @@ def test_password_fingerprint_ignores_the_password(test_id: str, tmp_path: Path)
     assert a == b
 
 
-@pytest.mark.parametrize("test_id", ["B105", "B106", "B107"])
-def test_password_literal_is_not_in_the_prehash_input(test_id: str) -> None:
-    assert fingerprint_input(test_id, 'password = "hunter2"') == ""
+@pytest.mark.parametrize("test_id", ["B105", "B602", "B608"])
+def test_fingerprint_uses_no_line_text(test_id: str, tmp_path: Path) -> None:
+    # A password can sit in a comment or a multi-line string on any flagged
+    # line; a hash of it in a committed baseline could be guessed.
+    a = _fp_for(test_id, "subprocess.call(cmd, shell=True)  # pw hunter2", tmp_path)
+    b = _fp_for(test_id, "subprocess.call(cmd, shell=True)  # pw other999", tmp_path)
+    c = _fp_for(test_id, 'q = """SELECT secret\nhunter2"""', tmp_path)
+    d = _fp_for(test_id, 'subprocess.call("mysql -p hunter2", shell=False)', tmp_path)
+    assert a == b == c == d
 
 
-def test_other_checks_mask_literals_before_hashing() -> None:
-    out = fingerprint_input("B602", 'subprocess.call("mysql -p hunter2", shell=True)')
-    assert "hunter2" not in out and "mysql" not in out
-    assert "subprocess" in out and "shell" in out
-    assert "hunter2" not in fingerprint_input("B602", 'x = f("a" "hunter2"')  # tokenize fails
-    assert "hunter2" not in fingerprint_input("B602", "foo('hunter2'  # unclosed (")
+def test_same_check_twice_in_one_function_differs_by_occurrence(tmp_path: Path) -> None:
+    import json
 
-
-def test_non_password_check_ignores_literals(tmp_path: Path) -> None:
-    a = _fp_for("B602", 'subprocess.call("mysql -p hunter2", shell=True)', tmp_path)
-    b = _fp_for("B602", 'subprocess.call("mysql -p other999", shell=True)', tmp_path)
-    c = _fp_for("B602", 'subprocess.call("mysql", shell=False)', tmp_path)
-    assert a == b and a != c
+    (tmp_path / "app.py").write_text(
+        "def f(a, b):\n    call(a, shell=True)\n    call(b, shell=True)\n"
+    )
+    base = json.loads(fixture("two.json"))["results"][1]
+    items = [
+        {
+            **base,
+            "test_id": "B602",
+            "filename": str(tmp_path / "app.py"),
+            "line_number": n,
+            "line_range": [n],
+            "issue_text": "x",
+        }
+        for n in (2, 3)
+    ]
+    found = BanditAdapter().parse(json.dumps({"results": items}).encode(), tmp_path)
+    assert len({f.fingerprint for f in found}) == 2
 
 
 def test_sources_name_the_bandit_check(tmp_path: Path) -> None:

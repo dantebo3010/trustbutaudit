@@ -29,20 +29,20 @@ Exact commands (Bandit 1.9.4):
 
 Bandit exits 1 when it finds issues, so 0 and 1 are both fine.
 
-Bandit's JSON has no function name, so for the fingerprint we read the flagged
-line from the file and find the enclosing function with `ast` (parse only,
-the code is never run). If the file cannot be read or parsed, both are "".
-Bandit's own `code` field is never read. Quoted values in `issue_text` are
+The fingerprint is the check, the file, the enclosing function and the
+occurrence number within that function. No line text goes into it: a comment
+or string on a flagged line can hold a password, and a hash of short text can
+be guessed from a committed baseline. Bandit's JSON has no function name, so
+we find it with `ast` (parse only, the code is never run); if the file cannot
+be read or parsed it is "". Bandit's own `code` field is never read. Quoted values in `issue_text` are
 replaced with an ellipsis, and the hardcoded-password checks (B105-B107) get
 a fixed sentence, because Bandit puts the password itself in their text.
 """
 
 import ast
 import glob
-import io
 import json
 import re
-import tokenize
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -84,43 +84,6 @@ _BANDIT_DEFAULT_EXCLUDES = (
     ".eggs",
     "*.egg",
 )
-_FSTRING_START: int = getattr(tokenize, "FSTRING_START", -1)
-_FSTRING_REST: tuple[int, ...] = tuple(
-    getattr(tokenize, n) for n in ("FSTRING_MIDDLE", "FSTRING_END") if hasattr(tokenize, n)
-)
-_STR_PLACEHOLDER = "<str>"
-_NUM_PLACEHOLDER = "<num>"
-_QUOTED_FALLBACK = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"")
-
-
-def _mask_literals(line: str) -> str:
-    """The line with string and number literals replaced by fixed placeholders."""
-    try:
-        out: list[str] = []
-        for tok in tokenize.generate_tokens(io.StringIO(line.strip()).readline):
-            if tok.type == tokenize.STRING:
-                out.append(_STR_PLACEHOLDER)
-            elif tok.type == tokenize.NUMBER:
-                out.append(_NUM_PLACEHOLDER)
-            elif tok.type == _FSTRING_START:  # Python 3.12+ splits f-strings into pieces
-                out.append(_STR_PLACEHOLDER)
-            elif tok.type in _FSTRING_REST:
-                continue
-            elif tok.type not in (tokenize.NEWLINE, tokenize.NL, tokenize.ENDMARKER):
-                out.append(tok.string)
-        return " ".join(out)
-    except (tokenize.TokenError, SyntaxError, IndentationError, ValueError):
-        return _QUOTED_FALLBACK.sub(_STR_PLACEHOLDER, line)
-
-
-def fingerprint_input(test_id: str, line_text: str) -> str:
-    """The line text that goes into the fingerprint: never a literal value.
-
-    B105-B107 flag a hardcoded password, so no line text is used for them.
-    """
-    if test_id in _PASSWORD_CHECKS:
-        return ""
-    return _mask_literals(line_text)
 
 
 def _relative(file: str, target: Path) -> str:
@@ -133,16 +96,14 @@ def _relative(file: str, target: Path) -> str:
 
 
 class _Source:
-    """Lines and enclosing-function lookup for one file; empty if unreadable."""
+    """Enclosing-function lookup for one file; empty if unreadable."""
 
     def __init__(self, file: Path) -> None:
-        self.lines: list[str] = []
         self.functions: list[tuple[int, int, str]] = []
         try:
             text = file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             return
-        self.lines = text.splitlines()
         try:
             tree = ast.parse(text)
         except (SyntaxError, ValueError):
@@ -151,9 +112,6 @@ class _Source:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 end = node.end_lineno or node.lineno
                 self.functions.append((node.lineno, end, node.name))
-
-    def line_text(self, line: int) -> str:
-        return self.lines[line - 1] if 0 < line <= len(self.lines) else ""
 
     def function_at(self, line: int) -> str:
         inside = [f for f in self.functions if f[0] <= line <= f[1]]
@@ -206,7 +164,7 @@ class BanditAdapter:
         if not isinstance(data, dict) or "results" not in data:
             raise ValueError("Bandit report has no results list")
         sources: dict[str, _Source] = {}
-        seen: Counter[tuple[str, str, str, str]] = Counter()
+        seen: Counter[tuple[str, str, str]] = Counter()
         findings: list[Finding] = []
         for item in data["results"]:
             check = "BANDIT-" + str(item["test_id"])
@@ -216,8 +174,7 @@ class BanditAdapter:
                 sources[path] = _Source(target / path)
             src = sources[path]
             function = src.function_at(line)
-            text = fingerprint_input(str(item["test_id"]), src.line_text(line))
-            key = (check, path, function, "".join(text.split()))
+            key = (check, path, function)
             occurrence = seen[key]
             seen[key] += 1
             lines = item.get("line_range") or [line]
@@ -226,7 +183,7 @@ class BanditAdapter:
                 Finding(
                     id=check,
                     check_version=CHECK_VERSION,
-                    fingerprint=code_fingerprint(check, path, function, text, occurrence),
+                    fingerprint=code_fingerprint(check, path, function, "", occurrence),
                     title=issue,
                     category="code",
                     severity=BANDIT_SEVERITY.get(str(item["issue_severity"]).upper(), "low"),

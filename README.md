@@ -159,6 +159,7 @@ Each case is worked through in [docs/use-cases.md](docs/use-cases.md). Some of t
 - `TRIVY_*` environment variables set by whoever runs the scan are still obeyed.
 - Two advisories for the same package in one lockfile, or the same misconfiguration twice in one file, share a fingerprint, so accepting one accepts both.
 - Isolation from a repository's own scanner settings is tested on Linux and macOS only.
+- Bandit findings are told apart by their order inside a function, not by the line's text, so a secret on the line never reaches the baseline. Adding an earlier finding of the same check to that function can make a later accepted one show as new.
 
 ## Notice
 
