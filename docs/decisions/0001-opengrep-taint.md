@@ -7,7 +7,7 @@ Date: 2026-12-20. Status: decided. Throwaway test; no code from it ships.
 ## Short answer
 
 Opengrep 2.2.0 works as a tool. It follows data across functions and files, and it is fast.
-But the gate fails on usefulness. The rule found almost nothing real on two public Django projects.
+But the usefulness part of the gate is not met. The brief's rule (exact field names) found 0 findings on two public Django projects, so that row is empty, not measured. A broader rule gave 13 findings, almost all wrong.
 So Task 8 uses the fallback in design §8: a Python `ast` detector that tracks data inside one function.
 The README must say that flows across functions are not followed.
 
@@ -58,9 +58,11 @@ Runs used `--enable-interfile -j 4`, on a warm cache, one run at a time.
 | oscar, names containing the word, no tests/migrations | 331 | 0.75 s | 238 MB | 0 |
 | oscar, same rule, everything incl. tests (841 files, 78k lines) | 841 | 0.95 s | 247 MB | 0 |
 
-Source reads of the exact field names do exist: 25 in helpdesk and 32 in oscar. None of them reached a log call.
+Source reads of the exact field names do exist: 25 in helpdesk and 32 in oscar (count from a pattern-only rule, `rule_src.yaml`, in the scratch folder, run with the same excludes; outputs `src_small.json` and `src_big.json`). None of them reached a log call. This may simply mean personal fields are rarely logged.
 
 ## Labels
+
+The brief's rule (exact field names) gave 0 findings, so there was nothing to label. All 13 labelled findings come from a broader rule I added: field names that merely contain `phone`, `email`, `mobile` or `address`. The brief did not ask for that rule. Nine of the 13 share one root cause, so the labels show about 4 independent causes, not 13.
 
 13 findings, all in helpdesk (the only project with any). Details in `0001-labels.csv`.
 
@@ -72,7 +74,7 @@ Source reads of the exact field names do exist: 25 in helpdesk and 32 in oscar. 
 
 - The one "right" finding prints the support mailbox address under a debug flag. That is a business address, not a person.
 - Twelve are wrong. Nine are one mail directory setting that spread through a loop. Three are mail folder or type settings. All matched only because the field name contains "email".
-- Share useful or right-but-not-useful: 1 of 13, about 8%. The gate needs 50%.
+- Share useful or right-but-not-useful: 1 of 13, about 8%, for the broader rule only. The gate needs 50%. Read this as a weak signal, not a clean measurement.
 
 A miss on record: `src/oscar/apps/communication/utils.py:133` logs `recipient_email` ("Sending email to %s"). That is a real personal-data log. The rule did not report it, because the value arrives as a parameter, not as a field access. A field-name source cannot see it.
 
@@ -81,12 +83,12 @@ A miss on record: `src/oscar/apps/communication/utils.py:133` logs `recipient_em
 | Criterion | Needed | Measured | Result |
 |---|---|---|---|
 | Planted (a) and (b) found | yes | yes, with `--taint-intrafile` or `--enable-interfile` | pass |
-| Masked flow not found | yes | not found (sanitizer not proven, see above) | pass |
+| Masked flow not found | yes | not found (sanitizer not proven, see above) | pass (not due to sanitizer) |
 | Larger project time | under 120 s | 0.95 s | pass |
 | Larger project memory | under 2 GB | 247 MB | pass |
-| Labelled findings useful or right-but-not-useful | at least 50% | 1 of 13 (about 8%); the exact-name rule gave 0 findings | **fail** |
+| Labelled findings useful or right-but-not-useful | at least 50% | Brief's exact-name rule: 0 findings, nothing to label. Broader rule: 1 of 13 (about 8%) | **not met (empty for the brief's rule; low for the broad rule)** |
 
-The gate needs all rows to hold. It fails on the last row.
+The gate needs all rows to hold. The last row is not met: it is vacuous for the brief's rule and low for the broader rule. The fallback applies either way, because the gate was not shown to hold.
 
 ## Decision
 
@@ -94,14 +96,40 @@ Task 8 path: fallback. Use a Python `ast` detector that tracks personal data ins
 
 Reasons:
 
-- The field-name rule is too narrow: it found nothing and missed a real log.
+- The exact field-name rule found nothing, and I saw one real log it missed (`recipient_email`, oscar `communication/utils.py:133`). That is one observed miss, not a measured rate.
 - The wider rule is too noisy: 12 of 13 findings were wrong.
-- Real projects mostly name the value by a variable, not a field, so the tool needs a smarter personal data index (design §8), not just field names.
+- The one observed miss suggests values can reach logs through variables or parameters, not only field reads. I did not measure how common that is. The `ast` fallback has the same problem: it will also miss values that arrive under a variable name unless the personal data index (design §8) covers them.
 - The `ast` fallback is simpler to ship, has no extra download, and its limits are easy to state.
 
 What the README must say: flows across functions and files are not followed.
 
 Worth a later look, not part of Task 8: Opengrep mechanics were good (fast, small, cross-file worked). If the personal data index later gives precise names, an Opengrep rule could be retried as an extra.
+
+## Planted rule (copy)
+
+```yaml
+rules:
+  - id: pii-to-log
+    mode: taint
+    languages: [python]
+    severity: WARNING
+    message: personal field reaches a log call
+    options:
+      interfile: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.phone
+              - pattern: $X.email
+          - pattern-inside: |
+              $X = Customer.objects.$M(...)
+              ...
+    pattern-sanitizers:
+      - pattern: mask_phone(...)
+    pattern-sinks:
+      - pattern: logger.$LEVEL(...)
+      - pattern: print(...)
+```
 
 ## Limits of this test
 
