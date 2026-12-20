@@ -1,0 +1,133 @@
+"""Bandit adapter tests. Fixtures are real Bandit 1.9.4 output (the scratch
+folder in the file names was swapped for /work/repo)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from trustbutaudit.adapters.bandit import (
+    BANDIT_CONFIDENCE,
+    BANDIT_SEVERITY,
+    BanditAdapter,
+)
+from trustbutaudit.findings import Finding
+from trustbutaudit.toolchain import ToolInfo
+
+FIXTURES = Path(__file__).parent / "fixtures" / "bandit"
+TARGET = Path("/work/repo")
+SOURCE = """import subprocess
+import yaml
+
+
+def run(cmd, data):
+    subprocess.call(cmd, shell=True)
+    return yaml.load(data)
+
+
+def other(cmd):
+    subprocess.call(cmd, shell=True)
+"""
+
+
+def fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
+def parse_in(target: Path) -> list[Finding]:
+    raw = fixture("two.json").replace(b"/work/repo", str(target).encode())
+    return BanditAdapter().parse(raw, target)
+
+
+def test_bandit_maps_levels() -> None:
+    assert BANDIT_SEVERITY == {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+    assert BANDIT_CONFIDENCE == {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+
+
+def test_areas_and_exit_codes() -> None:
+    assert BanditAdapter().areas == ("code",)
+    assert BanditAdapter().ok_exit_codes == frozenset({0, 1})
+
+
+def test_fields(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text(SOURCE)
+    found = parse_in(tmp_path)
+    assert [f.id for f in found] == ["BANDIT-B404", "BANDIT-B602", "BANDIT-B506", "BANDIT-B602"]
+    assert all(f.category == "code" for f in found)
+    assert found[1].severity == "high" and found[1].confidence == "high"
+    assert found[0].severity == "low"
+    assert found[1].location.path == "app.py" and found[1].location.line == 6
+
+
+def test_bandit_finding_has_no_code_snippet(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text(SOURCE)
+    for f in parse_in(tmp_path):
+        assert "code" not in f.to_dict()
+        assert "subprocess.call" not in str(f.to_dict())
+
+
+def test_same_line_in_different_functions_differs(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text(SOURCE)
+    a, b = parse_in(tmp_path)[1], parse_in(tmp_path)[3]
+    assert a.fingerprint != b.fingerprint
+
+
+def test_fingerprint_survives_line_shift(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text(SOURCE)
+    before = [f.fingerprint for f in parse_in(tmp_path)]
+    raw = fixture("two.json").replace(b"/work/repo", str(tmp_path).encode())
+    # same code, two blank lines added at the top: line numbers move by 2
+    (tmp_path / "app.py").write_text("\n\n" + SOURCE)
+    import json
+
+    data = json.loads(raw)
+    for r in data["results"]:
+        r["line_number"] += 2
+    after = BanditAdapter().parse(json.dumps(data).encode(), tmp_path)
+    assert [f.fingerprint for f in after] == before
+
+
+def test_repeated_line_in_one_function_gets_occurrence(tmp_path: Path) -> None:
+    import json
+
+    src = "import subprocess\n\n\ndef f(c):\n    subprocess.call(c, shell=True)\n    subprocess.call(c, shell=True)\n"
+    (tmp_path / "a.py").write_text(src)
+    base = json.loads(fixture("two.json"))["results"][1]
+    results = []
+    for line in (5, 6):
+        r = dict(base, filename=str(tmp_path / "a.py"), line_number=line)
+        results.append(r)
+    raw = json.dumps({"results": results}).encode()
+    a, b = BanditAdapter().parse(raw, tmp_path)
+    assert a.fingerprint != b.fingerprint
+
+
+def test_unreadable_file_still_gives_findings() -> None:
+    found = BanditAdapter().parse(fixture("two.json"), TARGET)
+    assert len(found) == 4 and found[1].location.path == "app.py"
+    assert found[1].fingerprint != found[3].fingerprint  # occurrence still differs
+
+
+def test_unparseable_file_uses_empty_function(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("def broken(:\n")
+    found = parse_in(tmp_path)
+    assert len(found) == 4
+
+
+def test_empty_output_is_no_findings() -> None:
+    assert BanditAdapter().parse(fixture("empty.json"), TARGET) == []
+
+
+def test_cut_off_outputs_raise() -> None:
+    with pytest.raises(ValueError):
+        BanditAdapter().parse(fixture("cut_off.json"), TARGET)
+    with pytest.raises(ValueError):
+        BanditAdapter().parse(b"[]", TARGET)
+
+
+def test_command_uses_the_running_python(tmp_path: Path) -> None:
+    tool = ToolInfo("bandit", Path(sys.executable), "1.9.4", False)
+    args = BanditAdapter().command(tool, TARGET, tmp_path)
+    assert args[:3] == [sys.executable, "-m", "bandit"]
+    assert args[args.index("-o") + 1] == str(tmp_path / "output")
+    assert args[args.index("-f") + 1] == "json"

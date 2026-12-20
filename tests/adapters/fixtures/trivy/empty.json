@@ -1,0 +1,10 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a291b0-7344-7086-b0b0-35b18a76f33e",
+  "CreatedAt": "2026-12-20T09:53:09.892037929+05:30",
+  "ArtifactName": "/tmp/claude-1000/s/192791373343/scratchpad/task6/empty",
+  "ArtifactType": "filesystem"
+}

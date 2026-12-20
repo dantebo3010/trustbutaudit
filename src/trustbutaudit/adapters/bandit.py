@@ -1,0 +1,140 @@
+"""Bandit wrapper: Python code issues.
+
+Exact commands (Bandit 1.9.4):
+
+* Fixture `two.json` (a folder with one `app.py` using `subprocess.call(cmd,
+  shell=True)` twice and `yaml.load(data)`; the scratch folder in the file
+  names was swapped for `/work/repo`)::
+
+      python -m bandit -r <folder> -f json -o two.json -q
+
+  `empty.json` is the same command on a folder with `x = 1`.
+
+* This adapter's real command (`python` is the interpreter trustbutaudit
+  itself runs in)::
+
+      python -m bandit -r <target> -f json -q -o <out_dir>/output
+
+Bandit exits 1 when it finds issues, so 0 and 1 are both fine.
+
+Bandit's JSON has no function name, so for the fingerprint we read the flagged
+line from the file and find the enclosing function with `ast` (parse only,
+the code is never run). If the file cannot be read or parsed, both are "".
+Bandit's own `code` field is never read.
+"""
+
+import ast
+import json
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from trustbutaudit.adapters.base import Area
+from trustbutaudit.findings import Confidence, Finding, Location, Severity
+from trustbutaudit.fingerprint import code_fingerprint
+from trustbutaudit.toolchain import ToolInfo
+
+BANDIT_SEVERITY: dict[str, Severity] = {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+BANDIT_CONFIDENCE: dict[str, Confidence] = {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+# Version of our own mapping of Bandit output, not the Bandit version.
+CHECK_VERSION = 1
+FIX = "Fix the flagged line or replace it with a safer call. See the Bandit link in the message."
+
+
+def _relative(file: str, target: Path) -> str:
+    path = Path(file)
+    try:
+        path = path.relative_to(target)
+    except ValueError:
+        pass
+    return path.as_posix()
+
+
+class _Source:
+    """Lines and enclosing-function lookup for one file; empty if unreadable."""
+
+    def __init__(self, file: Path) -> None:
+        self.lines: list[str] = []
+        self.functions: list[tuple[int, int, str]] = []
+        try:
+            text = file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return
+        self.lines = text.splitlines()
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError):
+            return
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                end = node.end_lineno or node.lineno
+                self.functions.append((node.lineno, end, node.name))
+
+    def line_text(self, line: int) -> str:
+        return self.lines[line - 1] if 0 < line <= len(self.lines) else ""
+
+    def function_at(self, line: int) -> str:
+        inside = [f for f in self.functions if f[0] <= line <= f[1]]
+        # innermost = the one that starts last
+        return max(inside)[2] if inside else ""
+
+
+class BanditAdapter:
+    name = "bandit"
+    areas: tuple[Area, ...] = ("code",)
+    ok_exit_codes = frozenset({0, 1})
+
+    def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
+        return [
+            str(tool.path),
+            "-m",
+            "bandit",
+            "-r",
+            str(target),
+            "-f",
+            "json",
+            "-q",
+            "-o",
+            str(out_dir / "output"),
+        ]
+
+    def parse(self, raw: bytes, target: Path) -> list[Finding]:
+        data: Any = json.loads(raw)
+        if not isinstance(data, dict) or "results" not in data:
+            raise ValueError("Bandit report has no results list")
+        sources: dict[str, _Source] = {}
+        seen: Counter[tuple[str, str, str, str]] = Counter()
+        findings: list[Finding] = []
+        for item in data["results"]:
+            check = "BANDIT-" + str(item["test_id"])
+            path = _relative(str(item["filename"]), target)
+            line = int(item["line_number"])
+            if path not in sources:
+                sources[path] = _Source(target / path)
+            src = sources[path]
+            function = src.function_at(line)
+            text = src.line_text(line)
+            key = (check, path, function, "".join(text.split()))
+            occurrence = seen[key]
+            seen[key] += 1
+            lines = item.get("line_range") or [line]
+            issue = str(item["issue_text"])
+            findings.append(
+                Finding(
+                    id=check,
+                    check_version=CHECK_VERSION,
+                    fingerprint=code_fingerprint(check, path, function, text, occurrence),
+                    title=issue,
+                    category="code",
+                    severity=BANDIT_SEVERITY.get(str(item["issue_severity"]).upper(), "low"),
+                    confidence=BANDIT_CONFIDENCE.get(str(item["issue_confidence"]).upper(), "low"),
+                    location=Location(path, line, int(max(lines))),
+                    trace=[],
+                    data_categories=[],
+                    message=f"{issue} ({check}, {item.get('more_info', '')})".replace(", )", ")"),
+                    fix=FIX,
+                    sources=[],
+                    review_points=[],
+                )
+            )
+        return findings
