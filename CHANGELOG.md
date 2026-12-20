@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may change the baseline or config format.
 
+## Unreleased
+
+- The report says when the privacy checks had nothing to follow: no Django, Pydantic or dataclass models were found, or the models found hold no personal data fields.
+
 ## 0.1.1 (2026-12-20)
 
 - Clearer project description and README opening: the problem it solves, who it is for, and why to use it.

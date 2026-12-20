@@ -43,6 +43,9 @@ class PrivacyAdapter:
         self.incomplete: list[tuple[str, str]] = []
         # Files the personal data index could not parse; filled by parse().
         self.not_parsed: list[tuple[str, str]] = []
+        # Model classes and personal fields the index found; None if not reported.
+        self.model_classes: int | None = None
+        self.personal_fields: int | None = None
 
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
         config_path = out_dir / "config.json"
@@ -74,7 +77,17 @@ class PrivacyAdapter:
                 raise ValueError("privacy output has an incomplete finding") from exc
         self.incomplete = incomplete
         self.not_parsed = not_parsed
+        self.model_classes = _count(data, "model_classes")
+        self.personal_fields = _count(data, "personal_fields")
         return findings
+
+
+def _count(data: dict[str, Any], key: str) -> int | None:
+    value = data.get(key)
+    # bool is an int in Python; it is not a count.
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
 
 
 def _pairs(data: dict[str, Any], key: str) -> list[tuple[str, str]]:

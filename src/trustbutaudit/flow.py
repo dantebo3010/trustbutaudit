@@ -558,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
                 "findings": [f.to_dict() for f in findings],
                 "incomplete": [list(item) for item in incomplete],
                 "not_parsed": [list(item) for item in index.not_parsed],
+                "model_classes": index.model_classes,
+                "personal_fields": len(index.fields),
             }
         ),
         encoding="utf-8",

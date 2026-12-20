@@ -214,6 +214,30 @@ def _load(path: Path) -> Baseline | None:
         raise ConfigError(str(exc)) from exc
 
 
+def _model_lines(privacy: Adapter | None) -> list[str]:
+    """Say so when the privacy checks had no personal fields to follow."""
+    models = getattr(privacy, "model_classes", None)
+    fields = getattr(privacy, "personal_fields", None)
+    if models == 0:
+        return [
+            (
+                "No Django, Pydantic or dataclass models found, so the privacy checks "
+                "(PD001, PD002) did not know which fields hold personal data. "
+                "SQLAlchemy models and plain dicts are not read yet."
+            )
+        ]
+    if isinstance(models, int) and fields == 0:
+        return [
+            (
+                f"No personal data fields found in {models} model "
+                f"{'class' if models == 1 else 'classes'}. "
+                "If some fields hold personal data under other names, list them under "
+                "personal_data.add in .trustbutaudit/config.yml."
+            )
+        ]
+    return []
+
+
 def _previous_baseline(root: Path, base: str, notes: list[str]) -> Baseline:
     """The baseline at `base`. Absent, unreadable or unknown ref: an empty one (strict)."""
     empty = Baseline(1, {}, [])
@@ -392,6 +416,8 @@ def _coverage(
             lines.append("No Python file could be checked (see the files listed below).")
         else:
             lines.append(f"Python checks looked at {_plural(count, 'Python file')}.")
+        if found and "privacy" in ran:
+            lines += _model_lines(privacy)
     if report.not_parsed:
         # The reports list the files themselves, from report.not_parsed.
         n = len(report.not_parsed)

@@ -222,3 +222,18 @@ def test_adapter_parse_exposes_incomplete() -> None:
     raw = b'{"findings": [], "incomplete": [["a.py", "too deeply nested to check"]]}'
     assert adapter.parse(raw, Path("/repo")) == []
     assert adapter.incomplete == [("a.py", "too deeply nested to check")]
+
+
+def test_privacy_parse_reads_model_counts_and_tolerates_their_absence() -> None:
+    import json
+
+    a = PrivacyAdapter(sanitizers=[], exclude=[], extra={}, ignore=[])
+    root = Path("/work/repo")
+    a.parse(json.dumps({"findings": [], "model_classes": 3, "personal_fields": 0}).encode(), root)
+    assert (a.model_classes, a.personal_fields) == (3, 0)
+    a.parse(json.dumps({"findings": []}).encode(), root)
+    assert (a.model_classes, a.personal_fields) == (None, None)
+    a.parse(
+        json.dumps({"findings": [], "model_classes": True, "personal_fields": -1}).encode(), root
+    )
+    assert (a.model_classes, a.personal_fields) == (None, None)

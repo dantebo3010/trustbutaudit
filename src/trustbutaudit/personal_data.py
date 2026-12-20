@@ -50,6 +50,8 @@ class PersonalField:
 class PersonalDataIndex:
     fields: list[PersonalField] = field(default_factory=list)
     not_parsed: list[tuple[str, str]] = field(default_factory=list)
+    # Django, Pydantic and dataclass models seen, with or without personal fields.
+    model_classes: int = 0
 
 
 def load_vocab() -> dict[str, Any]:
@@ -156,12 +158,15 @@ def python_files(root: Path, exclude: list[str]) -> list[tuple[Path, str]]:
 
 def _scan_file(
     path: Path, rel: str, vocab: dict[str, Any], extra: dict[str, str], ignore: set[str]
-) -> list[PersonalField]:
+) -> tuple[list[PersonalField], int]:
+    """Personal fields in one file, and how many model classes it has."""
     tree = ast.parse(path.read_bytes())
     found: list[PersonalField] = []
+    models = 0
     for node in ast.walk(tree):
         if not isinstance(node, ast.ClassDef) or not _is_model(node):
             continue
+        models += 1
         for name, line in _class_fields(node):
             key = f"{node.name}.{name}"
             if key in ignore:
@@ -172,7 +177,7 @@ def _scan_file(
             hit = match_field(node.name, name, vocab)
             if hit:
                 found.append(PersonalField(node.name, name, hit[0], hit[1], rel, line))
-    return found
+    return found, models
 
 
 def build_index(
@@ -188,7 +193,9 @@ def build_index(
             if path.stat().st_size > MAX_FILE_BYTES:
                 index.not_parsed.append((rel, "over 2 MB"))
                 continue
-            index.fields.extend(_scan_file(path, rel, vocab, extra, ignore))
+            fields, models = _scan_file(path, rel, vocab, extra, ignore)
+            index.fields.extend(fields)
+            index.model_classes += models
         except SyntaxError as err:
             decode_failed = "codec" in str(err.msg) or "unicode" in str(err.msg)
             index.not_parsed.append((rel, "not utf-8" if decode_failed else "syntax error"))

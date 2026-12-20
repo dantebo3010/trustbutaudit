@@ -862,3 +862,43 @@ def test_version_flag_prints_the_package_version(capsys: pytest.CaptureFixture[s
 
     assert cli.main(["--version"]) == 0
     assert capsys.readouterr().out.strip() == f"trustbutaudit {version('trustbutaudit')}"
+
+
+NO_MODELS = "No Django, Pydantic or dataclass models found"
+NO_FIELDS = "No personal data fields found in"
+
+
+def test_coverage_says_when_no_models_were_found(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("def f(customer):\n    print(customer.email)\n")
+    r = run_scan(tmp_path, Config(), opts(tmp_path, only={"privacy"}))
+    assert r.errors == []
+    assert any(NO_MODELS in c and "SQLAlchemy" in c for c in r.coverage)
+    assert not any(NO_FIELDS in c for c in r.coverage)
+
+
+def test_coverage_says_when_models_hold_no_personal_fields(tmp_path: Path) -> None:
+    (tmp_path / "models.py").write_text(
+        "from django.db import models\n\n"
+        "class Invoice(models.Model):\n"
+        "    total = models.IntegerField()\n\n"
+        "class Product(models.Model):\n"
+        "    sku = models.CharField(max_length=20)\n"
+    )
+    r = run_scan(tmp_path, Config(), opts(tmp_path, only={"privacy"}))
+    assert any("No personal data fields found in 2 model classes." in c for c in r.coverage)
+    assert any("personal_data.add" in c for c in r.coverage)
+    assert not any(NO_MODELS in c for c in r.coverage)
+
+
+def test_no_model_note_when_personal_fields_exist(tmp_path: Path) -> None:
+    (tmp_path / "models.py").write_text(
+        "from pydantic import BaseModel\n\nclass Customer(BaseModel):\n    email: str\n"
+    )
+    r = run_scan(tmp_path, Config(), opts(tmp_path, only={"privacy"}))
+    assert not any(NO_MODELS in c or NO_FIELDS in c for c in r.coverage)
+
+
+def test_no_model_note_when_privacy_is_left_out(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("x = 1\n")
+    r = run_scan(tmp_path, Config(), opts(tmp_path, only={"code"}))
+    assert not any(NO_MODELS in c for c in r.coverage)
