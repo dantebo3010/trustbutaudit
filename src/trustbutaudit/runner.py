@@ -60,6 +60,9 @@ def _run_one(
         out_dir = Path(tmp)
         try:
             args = adapter.command(tool, target, out_dir)
+        except Exception as exc:  # noqa: BLE001 - an adapter bug must not stop other scanners
+            return fail("crashed", f"adapter could not build the command ({type(exc).__name__})")
+        try:
             proc = subprocess.run(
                 args, check=False, capture_output=True, timeout=timeout, shell=False
             )
@@ -69,7 +72,8 @@ def _run_one(
             return fail("missing", f"could not start: {exc.strerror or exc}")
         if proc.returncode not in adapter.ok_exit_codes:
             tail = proc.stderr[-_STDERR_TAIL:].decode("utf-8", errors="replace")
-            return fail("crashed", f"exit code {proc.returncode}: {tail}".strip())
+            head = f"exit code {proc.returncode}"
+            return fail("crashed", f"{head}: {tail.strip()}" if tail.strip() else head)
         report = out_dir / "output"
         try:
             raw = report.read_bytes() if report.exists() else proc.stdout
@@ -87,6 +91,7 @@ def run_all(
     timeout: float = 600,
     progress: Callable[[str], None] = lambda s: None,
 ) -> RunResult:
+    """Run every job in parallel. `progress` is called from worker threads."""
     result = RunResult()
     if not jobs:
         return result

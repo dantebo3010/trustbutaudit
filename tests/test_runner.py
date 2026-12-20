@@ -129,3 +129,15 @@ def test_never_uses_a_shell(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     assert seen
     for args, shell in seen:
         assert shell is not True and isinstance(args, list)
+
+
+class BadCommand(Fake):
+    def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]:
+        raise ValueError("secret-detail")
+
+
+def test_command_that_raises_does_not_stop_other_scanners(tmp_path: Path) -> None:
+    r = run_all([(BadCommand("ok", name="bad"), tool), (Fake("ok", name="good"), tool)], tmp_path)
+    assert len(r.findings) == 1 and r.ran == ["good"]
+    assert r.errors[0].scanner == "bad" and r.errors[0].kind == "crashed"
+    assert "secret-detail" not in r.errors[0].detail
