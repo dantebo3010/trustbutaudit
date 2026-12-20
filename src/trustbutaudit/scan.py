@@ -378,13 +378,18 @@ def _coverage(
         elif name in ran:
             lines.append(f"{area}: checked ({name} {report.tool_versions.get(name, '')})".rstrip())
     python_wanted = {"bandit", "privacy"} & set(selected) & set(ran)
+    incomplete: list[tuple[str, str]] = list(getattr(privacy, "incomplete", []) or [])
     if python_wanted:
-        count = len(python_files(root, cfg.exclude))
-        if count == 0:
+        found = python_files(root, cfg.exclude)
+        unchecked = {p for p, _ in report.not_parsed} | {p for p, _ in incomplete}
+        count = len([1 for _, rel in found if rel not in unchecked])
+        if not found:
             lines.append(
                 "No Python files found, so the Python code, privacy and AI checks "
                 "had nothing to check."
             )
+        elif count == 0:
+            lines.append("No Python file could be checked (see the files listed below).")
         else:
             lines.append(f"Python checks looked at {_plural(count, 'Python file')}.")
     if report.not_parsed:
@@ -394,7 +399,6 @@ def _coverage(
             f"{_plural(n, 'Python file')} could not be parsed and "
             f"{'was' if n == 1 else 'were'} not checked for privacy and AI."
         )
-    incomplete: list[tuple[str, str]] = list(getattr(privacy, "incomplete", []) or [])
     if "privacy" in ran and incomplete:
         lines.append(f"{_plural(len(incomplete), 'file')} could not be fully checked:")
         lines += _short_list(incomplete)

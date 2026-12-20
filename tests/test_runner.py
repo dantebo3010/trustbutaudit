@@ -148,3 +148,20 @@ def test_scanner_runs_in_its_own_folder(tmp_path: Path, monkeypatch: pytest.Monk
     fake = Fake("cwd")
     run_all([(fake, tool)], tmp_path)
     assert json.loads(fake.raws[0])["cwd"] == str(fake.out_dirs[0])
+
+
+def test_stderr_detail_hides_token_like_text(tmp_path: Path) -> None:
+    from scan_helpers import report
+
+    from trustbutaudit.reporters.json_report import render_json
+    from trustbutaudit.reporters.terminal import render_terminal
+
+    token = "ghp_abcdefghijklmnopqrstuvwx1234567890"
+    r = run_all([(Fake("tokens"), tool)], tmp_path)
+    (err,) = r.errors
+    assert err.detail.startswith("exit code 2: auth failed for \u2026 at host ")
+    assert token not in err.detail and "starting" not in err.detail
+    assert len(err.detail) <= len("exit code 2: ") + 200
+    rep = report(errors=r.errors)
+    assert token not in render_terminal(rep, False) and token not in render_json(rep)
+    assert "y" * 16 not in err.detail

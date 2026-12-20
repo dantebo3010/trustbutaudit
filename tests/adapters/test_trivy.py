@@ -99,3 +99,10 @@ def test_repo_trivy_settings_are_not_loaded(tmp_path: Path) -> None:
     args = TrivyAdapter().command(tool, tmp_path, tmp_path)
     assert args[args.index("--config") + 1] == ""
     assert args[args.index("--ignorefile") + 1] == ""
+
+
+def test_sources_name_the_advisory_or_check() -> None:
+    for f in parsed("dependency"):
+        assert f.sources == [f"trivy:{f.advisory}"]
+    for f in parsed("misconfig"):
+        assert f.sources == [f"trivy:{f.id}"]

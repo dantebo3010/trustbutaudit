@@ -25,7 +25,7 @@ secret), and `<source>/.gitleaksignore` is always loaded, whatever
   are matched on "<path as given>:<rule>:<line>", and `out_dir` is a fresh
   random folder, so an entry in the repo's `.gitleaksignore` cannot match.
   Symlinks inside the repository are still not followed. If the symlink
-  cannot be made (some Windows setups), the target is scanned directly.
+  cannot be made the scan fails (kind "crashed"), never scanning the path directly.
 
 Inline `gitleaks:allow` comments are still honoured.
 
@@ -40,7 +40,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from trustbutaudit.adapters.base import Area
+from trustbutaudit.adapters.base import Area, IsolationError
 from trustbutaudit.findings import Finding, Location
 from trustbutaudit.fingerprint import secret_fingerprint
 from trustbutaudit.toolchain import ToolInfo
@@ -79,11 +79,14 @@ class GitleaksAdapter:
         link = out_dir / "src"
         try:
             link.symlink_to(target.resolve(), target_is_directory=True)
-            self.source = link
-            source = str(link) + os.sep
-        except OSError:
+        except OSError as exc:
+            # Fail closed: scanning the repo path would load its .gitleaksignore.
             self.source = None
-            source = str(target)
+            raise IsolationError(
+                "could not isolate the scan from the repository's ignore file"
+            ) from exc
+        self.source = link
+        source = str(link) + os.sep
         return [
             str(tool.path),
             "dir",
@@ -112,6 +115,10 @@ class GitleaksAdapter:
             raise ValueError("Gitleaks report is not a list")  # noqa: TRY004
         seen: Counter[tuple[str, str]] = Counter()
         findings: list[Finding] = []
+        data = sorted(
+            data,
+            key=lambda i: (str(i["File"]), int(i["StartLine"]), int(i.get("StartColumn", 0))),
+        )
         for item in data:
             rule = str(item["RuleID"])
             path = _relative(str(item["File"]), self.source or target)
@@ -136,7 +143,7 @@ class GitleaksAdapter:
                     data_categories=[],
                     message=f"{description} (rule {rule})",
                     fix=FIX,
-                    sources=[],
+                    sources=[f"gitleaks:{rule}"],
                     review_points=[],
                 )
             )

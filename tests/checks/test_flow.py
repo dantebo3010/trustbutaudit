@@ -208,6 +208,15 @@ def test_recursion_error_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert incomplete == [("deep.py", "too deeply nested to check")]
 
 
+def test_recursion_error_in_ast_parse_is_incomplete(tmp_path: Path) -> None:
+    (tmp_path / "deep.py").write_text("x = 1" + "+1" * 200000 + "\n")
+    (tmp_path / "ok.py").write_text("def f(c):\n    print(c.phone)\n")
+    index = index_with(("Customer", "phone"))
+    findings, incomplete = detect_with_incomplete(index, [], tmp_path, [])
+    assert [f.location.path for f in findings] == ["ok.py"]
+    assert incomplete == [("deep.py", "too deeply nested to check")]
+
+
 def test_adapter_parse_exposes_incomplete() -> None:
     adapter = PrivacyAdapter(sanitizers=[], exclude=[], extra={}, ignore=[])
     raw = b'{"findings": [], "incomplete": [["a.py", "too deeply nested to check"]]}'

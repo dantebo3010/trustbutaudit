@@ -10,6 +10,7 @@ from trustbutaudit.adapters.bandit import (
     BANDIT_CONFIDENCE,
     BANDIT_SEVERITY,
     BanditAdapter,
+    fingerprint_input,
 )
 from trustbutaudit.findings import Finding
 from trustbutaudit.toolchain import ToolInfo
@@ -178,3 +179,67 @@ def test_real_bandit_ignores_repo_skips(tmp_path: Path) -> None:
     result = run_all([(BanditAdapter(), tool)], repo)
     assert result.errors == []
     assert [f.id for f in result.findings] == ["BANDIT-B101"]
+
+
+def _fp_for(test_id: str, line_text: str, tmp_path: Path) -> str:
+    import json
+
+    (tmp_path / "app.py").write_text(f"def f():\n    {line_text}\n")
+    item = json.loads(fixture("two.json"))["results"][1]
+    item.update(
+        test_id=test_id,
+        filename=str(tmp_path / "app.py"),
+        line_number=2,
+        line_range=[2],
+        issue_text="x",
+    )
+    (f,) = BanditAdapter().parse(json.dumps({"results": [item]}).encode(), tmp_path)
+    return f.fingerprint
+
+
+@pytest.mark.parametrize("test_id", ["B105", "B106", "B107"])
+def test_password_fingerprint_ignores_the_password(test_id: str, tmp_path: Path) -> None:
+    a = _fp_for(test_id, 'password = "hunter2"', tmp_path)
+    b = _fp_for(test_id, 'password = "correct horse"', tmp_path)
+    assert a == b
+
+
+@pytest.mark.parametrize("test_id", ["B105", "B106", "B107"])
+def test_password_literal_is_not_in_the_prehash_input(test_id: str) -> None:
+    assert fingerprint_input(test_id, 'password = "hunter2"') == ""
+
+
+def test_other_checks_mask_literals_before_hashing() -> None:
+    out = fingerprint_input("B602", 'subprocess.call("mysql -p hunter2", shell=True)')
+    assert "hunter2" not in out and "mysql" not in out
+    assert "subprocess" in out and "shell" in out
+    assert "hunter2" not in fingerprint_input("B602", 'x = f("a" "hunter2"')  # tokenize fails
+    assert "hunter2" not in fingerprint_input("B602", "foo('hunter2'  # unclosed (")
+
+
+def test_non_password_check_ignores_literals(tmp_path: Path) -> None:
+    a = _fp_for("B602", 'subprocess.call("mysql -p hunter2", shell=True)', tmp_path)
+    b = _fp_for("B602", 'subprocess.call("mysql -p other999", shell=True)', tmp_path)
+    c = _fp_for("B602", 'subprocess.call("mysql", shell=False)', tmp_path)
+    assert a == b and a != c
+
+
+def test_sources_name_the_bandit_check(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text(SOURCE)
+    assert [f.sources for f in parse_in(tmp_path)] == [
+        ["bandit:B404"],
+        ["bandit:B602"],
+        ["bandit:B506"],
+        ["bandit:B602"],
+    ]
+
+
+def test_bandit_default_excludes_are_kept(tmp_path: Path) -> None:
+    tool = ToolInfo("bandit", Path(sys.executable), "1.9.4", False)
+    args = BanditAdapter(exclude=["vendor/*"], skip_dirs=["tests"]).command(
+        tool, tmp_path, tmp_path
+    )
+    patterns = args[args.index("-x") + 1].split(",")
+    for name in (".svn", "CVS", ".bzr", ".hg", ".git", "__pycache__", ".tox", ".eggs", "*.egg"):
+        assert f"*/{name}/*" in patterns
+    assert f"{tmp_path}/tests/*" in patterns and f"{tmp_path}/vendor/*" in patterns

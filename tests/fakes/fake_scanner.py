@@ -20,6 +20,12 @@ def main() -> int:
         print("SECRET-IN-STDOUT")
         sys.stderr.write("boom: something broke\n")
         return 2
+    elif mode == "tokens":
+        sys.stderr.write("starting\n")
+        sys.stderr.write(
+            "auth failed for ghp_abcdefghijklmnopqrstuvwx1234567890 at host " + "y" * 300 + "\n\n"
+        )
+        return 2
     elif mode == "leaks":
         print(JSON)
         return 1

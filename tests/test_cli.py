@@ -27,6 +27,8 @@ from trustbutaudit.adapters.trivy import TrivyAdapter
 from trustbutaudit.baseline import BASELINE_PATH, Baseline, BaselineEntry, save_baseline
 from trustbutaudit.cli import main
 from trustbutaudit.config import Config, ConfigError
+from trustbutaudit.reporters.json_report import render_json
+from trustbutaudit.reporters.terminal import render_terminal
 from trustbutaudit.runner import ScannerError
 from trustbutaudit.scan import exit_code, run_scan
 from trustbutaudit.toolchain import ToolInfo
@@ -182,6 +184,25 @@ def test_real_python_checks_on_a_tiny_repo(tmp_path: Path) -> None:
     assert r.not_parsed == [("broken.py", "syntax error")]
     assert any("1 Python file could not be parsed and was not checked" in c for c in r.coverage)
     assert set(r.tool_versions) == {"bandit", "privacy"}
+
+
+def test_too_deeply_nested_file_is_listed_and_not_counted(tmp_path: Path) -> None:
+    (tmp_path / "models.py").write_text(
+        "from django.db import models\n\n"
+        "class Customer(models.Model):\n"
+        "    phone = models.CharField(max_length=20)\n"
+    )
+    (tmp_path / "deep.py").write_text("x = 1" + "+1" * 200000 + "\n")
+    r = run_scan(tmp_path, Config(), opts(tmp_path, only={"privacy"}))
+    assert r.errors == []
+    assert ("deep.py", "too deeply nested to check") in r.not_parsed
+    assert any("looked at 1 Python file." in c for c in r.coverage)
+    assert not any("looked at 2" in c for c in r.coverage)
+    out = render_terminal(r, False)
+    assert (
+        "deep.py" in out
+        and "too deeply nested to check" in json.loads(render_json(r))["not_parsed"][0]["reason"]
+    )
 
 
 def test_repo_scanner_settings_are_mentioned(tmp_path: Path) -> None:
@@ -437,7 +458,8 @@ def test_bandit_gets_the_same_excludes_as_our_checks(tmp_path: Path) -> None:
     assert f"{tmp_path}/tests/*" in patterns and f"{tmp_path}/*/tests/*" in patterns
     assert f"{tmp_path}/*/migrations/*" in patterns and f"{tmp_path}/.venv/*" in patterns
     assert f"{tmp_path}/vendor/**" in patterns
-    assert "-x" not in BanditAdapter().command(tool, tmp_path, tmp_path)
+    bare = BanditAdapter().command(tool, tmp_path, tmp_path)
+    assert "-x" in bare
 
 
 def test_bandit_really_skips_tests(tmp_path: Path) -> None:

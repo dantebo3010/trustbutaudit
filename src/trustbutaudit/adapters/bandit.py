@@ -39,8 +39,10 @@ a fixed sentence, because Bandit puts the password itself in their text.
 
 import ast
 import glob
+import io
 import json
 import re
+import tokenize
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -69,6 +71,56 @@ def _safe_text(test_id: str, issue_text: str) -> str:
     if test_id in _PASSWORD_CHECKS:
         return PASSWORD_TEXT
     return _QUOTED.sub("\u2026", issue_text)
+
+
+_BANDIT_DEFAULT_EXCLUDES = (
+    ".svn",
+    "CVS",
+    ".bzr",
+    ".hg",
+    ".git",
+    "__pycache__",
+    ".tox",
+    ".eggs",
+    "*.egg",
+)
+_FSTRING_START: int = getattr(tokenize, "FSTRING_START", -1)
+_FSTRING_REST: tuple[int, ...] = tuple(
+    getattr(tokenize, n) for n in ("FSTRING_MIDDLE", "FSTRING_END") if hasattr(tokenize, n)
+)
+_STR_PLACEHOLDER = "<str>"
+_NUM_PLACEHOLDER = "<num>"
+_QUOTED_FALLBACK = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"")
+
+
+def _mask_literals(line: str) -> str:
+    """The line with string and number literals replaced by fixed placeholders."""
+    try:
+        out: list[str] = []
+        for tok in tokenize.generate_tokens(io.StringIO(line.strip()).readline):
+            if tok.type == tokenize.STRING:
+                out.append(_STR_PLACEHOLDER)
+            elif tok.type == tokenize.NUMBER:
+                out.append(_NUM_PLACEHOLDER)
+            elif tok.type == _FSTRING_START:  # Python 3.12+ splits f-strings into pieces
+                out.append(_STR_PLACEHOLDER)
+            elif tok.type in _FSTRING_REST:
+                continue
+            elif tok.type not in (tokenize.NEWLINE, tokenize.NL, tokenize.ENDMARKER):
+                out.append(tok.string)
+        return " ".join(out)
+    except (tokenize.TokenError, SyntaxError, IndentationError, ValueError):
+        return _QUOTED_FALLBACK.sub(_STR_PLACEHOLDER, line)
+
+
+def fingerprint_input(test_id: str, line_text: str) -> str:
+    """The line text that goes into the fingerprint: never a literal value.
+
+    B105-B107 flag a hardcoded password, so no line text is used for them.
+    """
+    if test_id in _PASSWORD_CHECKS:
+        return ""
+    return _mask_literals(line_text)
 
 
 def _relative(file: str, target: Path) -> str:
@@ -121,6 +173,8 @@ class BanditAdapter:
     def _excludes(self, target: Path) -> list[str]:
         root = glob.escape(str(target))
         patterns: list[str] = []
+        # `-x` replaces Bandit's own default excludes, so repeat them.
+        patterns += [p for name in _BANDIT_DEFAULT_EXCLUDES for p in (f"*/{name}/*", f"*/{name}")]
         for name in self.skip_dirs:
             patterns += [f"{root}/{name}/*", f"{root}/*/{name}/*"]
         patterns += [f"{root}/{p}" for p in self.exclude]
@@ -162,7 +216,7 @@ class BanditAdapter:
                 sources[path] = _Source(target / path)
             src = sources[path]
             function = src.function_at(line)
-            text = src.line_text(line)
+            text = fingerprint_input(str(item["test_id"]), src.line_text(line))
             key = (check, path, function, "".join(text.split()))
             occurrence = seen[key]
             seen[key] += 1
@@ -182,7 +236,7 @@ class BanditAdapter:
                     data_categories=[],
                     message=f"{issue} ({check}, {item.get('more_info', '')})".replace(", )", ")"),
                     fix=FIX,
-                    sources=[],
+                    sources=[f"bandit:{item['test_id']}"],
                     review_points=[],
                 )
             )

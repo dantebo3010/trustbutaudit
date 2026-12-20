@@ -97,7 +97,7 @@ def _dependency(item: dict[str, Any], path: str) -> Finding:
         data_categories=[],
         message=f"{package} {installed} has a known problem ({advisory}): {title}",
         fix=fix,
-        sources=[],
+        sources=[f"trivy:{advisory}"],
         review_points=[],
         package=package,
         installed_version=installed,
@@ -126,7 +126,7 @@ def _misconfig(item: dict[str, Any], path: str) -> Finding:
         data_categories=[],
         message=str(item.get("Message") or title),
         fix=str(item.get("Resolution") or "See the check's documentation."),
-        sources=[],
+        sources=[f"trivy:{check_id}"],
         review_points=[],
     )
 

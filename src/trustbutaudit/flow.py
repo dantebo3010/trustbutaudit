@@ -514,7 +514,10 @@ def detect_with_incomplete(
                 continue
             data = path.read_bytes()
             tree = ast.parse(data)
-        except (SyntaxError, ValueError, RecursionError, MemoryError, OSError):
+        except RecursionError:
+            incomplete.append((rel, "too deeply nested to check"))
+            continue
+        except (SyntaxError, ValueError, MemoryError, OSError):
             continue
         try:
             hits = _FileScan(rel, tree, fields, names).run()

@@ -1,5 +1,6 @@
 """Run scanners in parallel with time limits. A failure is reported, never hidden."""
 
+import re
 import subprocess
 import tempfile
 import time
@@ -9,11 +10,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from trustbutaudit.adapters.base import Adapter
+from trustbutaudit.adapters.base import Adapter, IsolationError
 from trustbutaudit.findings import Finding
 from trustbutaudit.toolchain import ToolInfo
 
-_STDERR_TAIL = 500
+_STDERR_MAX = 200
+_LONG_RUN = re.compile(r"[A-Za-z0-9_\-+/=]{16,}")
+
+
+def _safe_tail(stderr: bytes) -> str:
+    """The last non-empty stderr line, cut short, with long token-like runs hidden."""
+    text = stderr.decode("utf-8", errors="replace")
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    return _LONG_RUN.sub("\u2026", lines[-1])[:_STDERR_MAX]
 
 
 @dataclass
@@ -60,6 +71,8 @@ def _run_one(
         out_dir = Path(tmp)
         try:
             args = adapter.command(tool, target, out_dir)
+        except IsolationError as exc:
+            return fail("crashed", str(exc))
         except Exception as exc:  # noqa: BLE001 - an adapter bug must not stop other scanners
             return fail("crashed", f"adapter could not build the command ({type(exc).__name__})")
         try:
@@ -74,9 +87,9 @@ def _run_one(
         except OSError as exc:
             return fail("missing", f"could not start: {exc.strerror or exc}")
         if proc.returncode not in adapter.ok_exit_codes:
-            tail = proc.stderr[-_STDERR_TAIL:].decode("utf-8", errors="replace")
+            tail = _safe_tail(proc.stderr)
             head = f"exit code {proc.returncode}"
-            return fail("crashed", f"{head}: {tail.strip()}" if tail.strip() else head)
+            return fail("crashed", f"{head}: {tail}" if tail else head)
         report = out_dir / "output"
         try:
             raw = report.read_bytes() if report.exists() else proc.stdout

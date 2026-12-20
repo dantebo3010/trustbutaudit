@@ -155,6 +155,10 @@ Each case is worked through in [docs/use-cases.md](docs/use-cases.md). Some of t
 - Opengrep is pinned in `toolchain.lock` but not run yet. The privacy checks use a built-in Python detector instead ([decision 0001](docs/decisions/0001-opengrep-taint.md)).
 - The scanned repository's own scanner settings files (`.gitleaks.toml`, `.gitleaksignore`, `.bandit`, `trivy.yaml`, `.trivyignore`, `.trivyignore.yaml`) are ignored, so they cannot hide findings. The report lists the ones it found. Inline ignore comments (`# nosec`, `gitleaks:allow`) are honoured.
 - Names the check does not know, such as `pan_id`, are not treated as personal data until you list them under `personal_data.add` in `.trustbutaudit/config.yml`.
+- A field named like `blood_type` is not flagged, because `type` is a block word. List it under `personal_data.add` to have it checked.
+- `TRIVY_*` environment variables set by whoever runs the scan are still obeyed.
+- Two advisories for the same package in one lockfile, or the same misconfiguration twice in one file, share a fingerprint, so accepting one accepts both.
+- Isolation from a repository's own scanner settings is tested on Linux and macOS only.
 
 ## Notice
 

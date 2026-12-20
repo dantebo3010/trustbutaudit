@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 from conftest import make_finding
 
@@ -192,3 +193,34 @@ def test_accept_on_merged_finding_replaces_old_bandit_entry() -> None:
     old = Baseline(1, {}, [BaselineEntry("v1:b", "BANDIT-B105", "support/views.py", "r")])
     out = accept(old, "v1:s", "now both", None, merged)
     assert [e.fingerprint for e in out.entries] == ["v1:s"]
+
+
+def test_adapter_findings_for_secret_and_b105_merge_with_both_sources() -> None:
+    import json
+
+    from trustbutaudit.adapters.bandit import BanditAdapter
+    from trustbutaudit.adapters.gitleaks import GitleaksAdapter
+
+    secret_raw = json.dumps(
+        [{"RuleID": "generic-api-key", "Description": "d", "StartLine": 2, "File": "a.py"}]
+    ).encode()
+    bandit_raw = json.dumps(
+        {
+            "results": [
+                {
+                    "test_id": "B105",
+                    "filename": "a.py",
+                    "line_number": 2,
+                    "issue_text": "Possible hardcoded password: 'x'",
+                    "issue_severity": "LOW",
+                    "issue_confidence": "MEDIUM",
+                }
+            ]
+        }
+    ).encode()
+    secret = GitleaksAdapter().parse(secret_raw, Path("."))
+    bandit = BanditAdapter().parse(bandit_raw, Path("."))
+    for order in (secret + bandit, bandit + secret):
+        (out,) = merge(order)
+        assert out.id == "SECRET"
+        assert out.sources == ["bandit:B105", "gitleaks:generic-api-key"]

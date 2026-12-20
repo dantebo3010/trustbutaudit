@@ -112,6 +112,13 @@ def test_bad_files_are_listed_not_fatal(tmp_path):
     assert dict(idx.not_parsed)["latin.py"] == "not utf-8"
 
 
+def test_too_deeply_nested_file_is_listed(tmp_path):
+    (tmp_path / "deep.py").write_text("x = 1" + "+1" * 200000 + "\n")
+    (tmp_path / "ok.py").write_text(MODEL_WITH_EMAIL)
+    idx = build_index(tmp_path, V, {}, set(), [])
+    assert idx.not_parsed == [("deep.py", "too deeply nested to check")] and idx.fields
+
+
 def test_big_file_listed(tmp_path):
     (tmp_path / "big.py").write_text("#" * (2 * 1024 * 1024 + 1))
     idx = build_index(tmp_path, V, {}, set(), [])

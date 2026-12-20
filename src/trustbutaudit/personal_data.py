@@ -192,7 +192,9 @@ def build_index(
         except SyntaxError as err:
             decode_failed = "codec" in str(err.msg) or "unicode" in str(err.msg)
             index.not_parsed.append((rel, "not utf-8" if decode_failed else "syntax error"))
-        except (ValueError, RecursionError, MemoryError):
+        except RecursionError:
+            index.not_parsed.append((rel, "too deeply nested to check"))
+        except (ValueError, MemoryError):
             index.not_parsed.append((rel, "syntax error"))
         except OSError:
             index.not_parsed.append((rel, "unreadable"))

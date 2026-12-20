@@ -29,3 +29,7 @@ class Adapter(Protocol):
     def command(self, tool: ToolInfo, target: Path, out_dir: Path) -> list[str]: ...
 
     def parse(self, raw: bytes, target: Path) -> list[Finding]: ...
+
+
+class IsolationError(RuntimeError):
+    """The scan cannot be kept apart from the repository's own scanner settings."""
