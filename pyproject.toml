@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trustbutaudit"
+version = "0.1.0"
+description = "Audits repositories for security, data-leak and AI risks."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+  "PyYAML>=6",
+  "bandit==1.9.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy", "types-PyYAML"]
+
+[project.scripts]
+trustbutaudit = "trustbutaudit.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trustbutaudit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+markers = [
+  "integration: needs the pinned scanners; skips itself when a scanner is not installed",
+  "slow: slow test",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+strict = true
