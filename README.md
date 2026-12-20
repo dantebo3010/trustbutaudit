@@ -26,7 +26,7 @@ Planned, not built yet:
 You need Python 3.11 or later, on Linux or macOS.
 
 ```
-git clone <this repository>
+git clone https://github.com/sudheerprince/trustbutaudit.git
 cd trustbutaudit
 python -m venv .venv
 . .venv/bin/activate
