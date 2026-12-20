@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from trustbutaudit.personal_data import build_index, load_vocab, match_field, split_words
 
 V = load_vocab()
@@ -142,9 +144,6 @@ def test_never_imports_scanned_code(tmp_path):
     build_index(tmp_path, V, {}, set(), [])
 
 
-import pytest
-
-
 @pytest.mark.parametrize(
     "field",
     [
@@ -180,3 +179,20 @@ def test_bom_and_coding_cookie_files_parse(tmp_path):
     )
     idx = build_index(tmp_path, V, {}, set(), [])
     assert idx.not_parsed == [] and len(idx.fields) == 2
+
+
+@pytest.mark.parametrize(
+    ("field", "category"),
+    [
+        ("aadhaar_id", "government_id"),
+        ("voter_id", "government_id"),
+        ("passport_id", "government_id"),
+        ("upi_id", "financial"),
+        ("email_id", "contact"),
+        ("blood_count", "health"),
+        ("health_status", "health"),
+        ("phone_status", "contact"),
+    ],
+)
+def test_unambiguous_names_survive_ambiguous_block_words(field, category):
+    assert match_field("Category", field, V)[0] == category

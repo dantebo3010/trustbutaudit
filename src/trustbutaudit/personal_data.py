@@ -71,6 +71,7 @@ def match_field(
     words = split_words(field)
     if any(w in vocab.get("block_words", []) for w in words):
         return None
+    ambiguous_blocked = any(w in vocab.get("ambiguous_block_words", []) for w in words)
     person = any(w in vocab.get("person_classes", []) for w in split_words(class_name))
     best: tuple[str, Confidence] | None = None
     for word in words:
@@ -78,6 +79,8 @@ def match_field(
         if not entry:
             continue
         if entry.get("person_class_only") and not person:
+            continue
+        if entry.get("ambiguous") and ambiguous_blocked:
             continue
         conf: Confidence = entry["confidence"]
         if best is None or CONFIDENCE_ORDER[conf] > CONFIDENCE_ORDER[best[1]]:
@@ -181,8 +184,6 @@ def build_index(
                 index.not_parsed.append((rel, "over 2 MB"))
                 continue
             index.fields.extend(_scan_file(path, rel, vocab, extra, ignore))
-        except UnicodeDecodeError:
-            index.not_parsed.append((rel, "not utf-8"))
         except SyntaxError as err:
             decode_failed = "codec" in str(err.msg) or "unicode" in str(err.msg)
             index.not_parsed.append((rel, "not utf-8" if decode_failed else "syntax error"))

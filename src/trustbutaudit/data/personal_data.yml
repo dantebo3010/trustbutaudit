@@ -17,13 +17,13 @@ names:
   lastname: {category: identity, confidence: low, person_class_only: true}
   aadhaar: {category: government_id, confidence: high}
   aadhar: {category: government_id, confidence: high}
-  pan: {category: government_id, confidence: medium}
+  pan: {category: government_id, confidence: medium, ambiguous: true}
   passport: {category: government_id, confidence: high}
   voter: {category: government_id, confidence: medium}
   ssn: {category: government_id, confidence: high}
   ifsc: {category: financial, confidence: medium}
-  account: {category: financial, confidence: medium}
-  card: {category: financial, confidence: medium}
+  account: {category: financial, confidence: medium, ambiguous: true}
+  card: {category: financial, confidence: medium, ambiguous: true}
   upi: {category: financial, confidence: high}
   salary: {category: financial, confidence: medium}
   iban: {category: financial, confidence: high}
@@ -32,14 +32,15 @@ names:
   medical: {category: health, confidence: medium}
   blood: {category: health, confidence: medium}
   disease: {category: health, confidence: medium}
-  location: {category: location, confidence: medium}
+  location: {category: location, confidence: medium, ambiguous: true}
   latitude: {category: location, confidence: medium}
   longitude: {category: location, confidence: medium}
-  ip: {category: location, confidence: medium}
+  ip: {category: location, confidence: medium, ambiguous: true}
   gps: {category: location, confidence: medium}
-  guardian: {category: child, confidence: low, person_class_only: true}
-  parent: {category: child, confidence: low, person_class_only: true}
-  minor: {category: child, confidence: low, person_class_only: true}
+  guardian: {category: child, confidence: low, person_class_only: true, ambiguous: true}
+  parent: {category: child, confidence: low, person_class_only: true, ambiguous: true}
+  minor: {category: child, confidence: low, person_class_only: true, ambiguous: true}
   child: {category: child, confidence: medium}
-block_words: [template, model, type, format, field, regex, id, version, zoom, status, count, color, offset]
+block_words: [template, model, type, format, field, regex]
+ambiguous_block_words: [id, version, zoom, status, count, color, offset]
 person_classes: [user, customer, patient, employee, student, person, member, client]
