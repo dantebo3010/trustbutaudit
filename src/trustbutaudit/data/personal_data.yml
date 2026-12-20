@@ -1,0 +1,45 @@
+# Words that mark a model field as personal data. Matched as whole words.
+names:
+  email: {category: contact, confidence: high}
+  phone: {category: contact, confidence: high}
+  mobile: {category: contact, confidence: high}
+  address: {category: contact, confidence: medium}
+  pincode: {category: contact, confidence: medium}
+  zipcode: {category: contact, confidence: medium}
+  whatsapp: {category: contact, confidence: high}
+  telephone: {category: contact, confidence: high}
+  dob: {category: identity, confidence: high}
+  birth: {category: identity, confidence: medium}
+  birthdate: {category: identity, confidence: high}
+  gender: {category: identity, confidence: medium}
+  name: {category: identity, confidence: low, person_class_only: true}
+  firstname: {category: identity, confidence: low, person_class_only: true}
+  lastname: {category: identity, confidence: low, person_class_only: true}
+  aadhaar: {category: government_id, confidence: high}
+  aadhar: {category: government_id, confidence: high}
+  pan: {category: government_id, confidence: medium}
+  passport: {category: government_id, confidence: high}
+  voter: {category: government_id, confidence: medium}
+  ssn: {category: government_id, confidence: high}
+  ifsc: {category: financial, confidence: medium}
+  account: {category: financial, confidence: medium}
+  card: {category: financial, confidence: medium}
+  upi: {category: financial, confidence: high}
+  salary: {category: financial, confidence: medium}
+  iban: {category: financial, confidence: high}
+  diagnosis: {category: health, confidence: high}
+  health: {category: health, confidence: medium}
+  medical: {category: health, confidence: medium}
+  blood: {category: health, confidence: medium}
+  disease: {category: health, confidence: medium}
+  location: {category: location, confidence: medium}
+  latitude: {category: location, confidence: medium}
+  longitude: {category: location, confidence: medium}
+  ip: {category: location, confidence: medium}
+  gps: {category: location, confidence: medium}
+  guardian: {category: child, confidence: medium}
+  parent: {category: child, confidence: medium}
+  minor: {category: child, confidence: medium}
+  child: {category: child, confidence: medium}
+block_words: [template, model, type, format, field, regex]
+person_classes: [user, customer, patient, employee, student, person, member, client]
