@@ -5,14 +5,34 @@ build-backend = "hatchling.build"
 [project]
 name = "trustbutaudit"
 version = "0.1.0"
-description = "Audits repositories for security, data-leak and AI risks."
+description = "Audits code that uses AI for security, data leakage and DPDP/GDPR points to review, during development."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+authors = [{ name = "sudheerprince" }]
+keywords = ["security", "privacy", "dpdp", "gdpr", "ai-security", "llm-security", "secrets", "sast", "devsecops"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = [
   "PyYAML>=6",
   "bandit==1.9.4",
 ]
+
+[project.urls]
+Homepage = "https://github.com/sudheerprince/trustbutaudit"
+Issues = "https://github.com/sudheerprince/trustbutaudit/issues"
+Changelog = "https://github.com/sudheerprince/trustbutaudit/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "mypy", "types-PyYAML"]

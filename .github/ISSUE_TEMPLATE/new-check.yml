@@ -1,0 +1,26 @@
+name: New check
+description: Propose a risk the tool should flag.
+labels: [new-check]
+body:
+  - type: textarea
+    id: risk
+    attributes:
+      label: The risk, in one or two sentences
+    validations:
+      required: true
+  - type: textarea
+    id: bad
+    attributes:
+      label: Code that should be flagged
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: good
+    attributes:
+      label: Similar code that should NOT be flagged
+      render: python
+  - type: textarea
+    id: law
+    attributes:
+      label: Related law or standard, if any (DPDP, GDPR, OWASP LLM Top 10, ...)

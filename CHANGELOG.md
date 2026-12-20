@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may change the baseline or config format.
+
+## 0.1.0 (unreleased)
+
+First release.
+
+- `trustbutaudit scan`: runs Gitleaks 8.30.1, Trivy 0.77.0 and Bandit 1.9.4, each pinned and checked by SHA-256, plus built-in privacy checks.
+- PD001: personal data reaching logs or print. PD002: personal data reaching an external AI model call (OpenAI, Anthropic, LiteLLM, LangChain).
+- Baseline (`.trustbutaudit/baseline.json`) so only new findings fail a build. Exit codes 0, 1, 2, 3 (incomplete scan).
+- Terminal and JSON reports; `.trustbutaudit/config.yml`; `tools`, `explain`, `doctor` commands.
+- A scanned repository's own scanner settings files are ignored, so they cannot hide findings.
+- Fingerprints never contain a secret or the text of a flagged line.

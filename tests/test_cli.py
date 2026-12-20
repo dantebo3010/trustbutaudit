@@ -855,3 +855,10 @@ def test_scanner_missing_skips_or_fails(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("TRUSTBUTAUDIT_REQUIRE_SCANNERS", "1")
     with pytest.raises(pytest.fail.Exception, match="must be there"):
         scanner_missing("gitleaks is not installed")
+
+
+def test_version_flag_prints_the_package_version(capsys: pytest.CaptureFixture[str]) -> None:
+    from importlib.metadata import version
+
+    assert cli.main(["--version"]) == 0
+    assert capsys.readouterr().out.strip() == f"trustbutaudit {version('trustbutaudit')}"

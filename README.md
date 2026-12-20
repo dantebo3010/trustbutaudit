@@ -1,6 +1,8 @@
 # trustbutaudit
 
-**Status: early development. Core works, more checks coming.** It is not on PyPI yet. Install it from a clone, as shown below.
+[![CI](https://github.com/sudheerprince/trustbutaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/sudheerprince/trustbutaudit/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/trustbutaudit)](https://pypi.org/project/trustbutaudit/)
+
+**Status: early development (0.1). Core works, more checks coming.** Contributions are welcome: see [good first issues](https://github.com/sudheerprince/trustbutaudit/labels/good%20first%20issue).
 
 ## What it does
 
@@ -21,16 +23,24 @@ Planned, not built yet:
 - for each privacy finding, the parts of India's DPDP Act and the EU's GDPR that a person should review
 - a GitHub Action, and SARIF and Markdown reports
 
-## Try it locally
+## Install
 
 You need Python 3.11 or later, on Linux or macOS.
+
+```
+pipx install trustbutaudit      # or: pip install trustbutaudit
+trustbutaudit tools install
+trustbutaudit scan path/to/your/repo
+```
+
+## Try it on the samples
 
 ```
 git clone https://github.com/sudheerprince/trustbutaudit.git
 cd trustbutaudit
 python -m venv .venv
 . .venv/bin/activate
-pip install -e .
+pip install -e ".[dev]"
 trustbutaudit tools install
 trustbutaudit scan samples/vulnerable-shop
 ```
@@ -134,7 +144,7 @@ Other commands:
 | An agency or consultant | Give a client a repeatable first review |
 | A student or new contributor | Learn from real findings, and add checks |
 
-Each case is worked through in [docs/use-cases.md](docs/use-cases.md). Some of them need parts that are still planned.
+Each case is worked through in [docs/use-cases.md](https://github.com/sudheerprince/trustbutaudit/blob/main/docs/use-cases.md). Some of them need parts that are still planned.
 
 ## Principles
 
@@ -152,7 +162,7 @@ Each case is worked through in [docs/use-cases.md](docs/use-cases.md). Some of t
 - The privacy checks do not follow personal data across functions. Data passed into a function and logged there is missed.
 - Data that comes back unchanged from a helper function the check does not know is missed (`logger.info(tidy(customer.phone))` is not reported).
 - The `sanitizers` setting changes results only for calls that would otherwise pass personal data on: methods called on personal data (such as `customer.phone.masked()`) and string builders (such as `format` or `join`). A call to any other function already counts as giving back no personal data.
-- Opengrep is pinned in `toolchain.lock` but not run yet. The privacy checks use a built-in Python detector instead ([decision 0001](docs/decisions/0001-opengrep-taint.md)).
+- Opengrep is pinned in `toolchain.lock` but not run yet. The privacy checks use a built-in Python detector instead ([decision 0001](https://github.com/sudheerprince/trustbutaudit/blob/main/docs/decisions/0001-opengrep-taint.md)).
 - The scanned repository's own scanner settings files (`.gitleaks.toml`, `.gitleaksignore`, `.bandit`, `trivy.yaml`, `.trivyignore`, `.trivyignore.yaml`) are ignored, so they cannot hide findings. The report lists the ones it found. Inline ignore comments (`# nosec`, `gitleaks:allow`) are honoured.
 - Names the check does not know, such as `pan_id`, are not treated as personal data until you list them under `personal_data.add` in `.trustbutaudit/config.yml`.
 - A field named like `blood_type` is not flagged, because `type` is a block word. List it under `personal_data.add` to have it checked.
@@ -168,10 +178,10 @@ This tool flags risks for a person to review. **It is not legal advice, and it d
 
 ## Documents
 
-- [Use cases](docs/use-cases.md)
-- [Design](docs/design.md), including lessons from earlier projects
-- [Third-party scanners and their licences](THIRD_PARTY.md)
-- [Contributing](CONTRIBUTING.md)
+- [Use cases](https://github.com/sudheerprince/trustbutaudit/blob/main/docs/use-cases.md)
+- [Design](https://github.com/sudheerprince/trustbutaudit/blob/main/docs/design.md), including lessons from earlier projects
+- [Third-party scanners and their licences](https://github.com/sudheerprince/trustbutaudit/blob/main/THIRD_PARTY.md)
+- [Contributing](https://github.com/sudheerprince/trustbutaudit/blob/main/CONTRIBUTING.md)
 
 ## How this was built
 
@@ -179,8 +189,8 @@ Built with AI assistance; every change was reviewed and tested.
 
 ## Licence
 
-[Apache-2.0](LICENSE). This includes the rule and legal mapping files we write.
+[Apache-2.0](https://github.com/sudheerprince/trustbutaudit/blob/main/LICENSE). This includes the rule and legal mapping files we write.
 
-Contributions need a sign-off under the [Developer Certificate of Origin](https://developercertificate.org/): use `git commit -s`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions need a sign-off under the [Developer Certificate of Origin](https://developercertificate.org/): use `git commit -s`. See [CONTRIBUTING.md](https://github.com/sudheerprince/trustbutaudit/blob/main/CONTRIBUTING.md).
 
-The scanners the tool runs (Gitleaks, Trivy, Bandit) and the pinned Opengrep are separate programs under their own licences. See [THIRD_PARTY.md](THIRD_PARTY.md).
+The scanners the tool runs (Gitleaks, Trivy, Bandit) and the pinned Opengrep are separate programs under their own licences. See [THIRD_PARTY.md](https://github.com/sudheerprince/trustbutaudit/blob/main/THIRD_PARTY.md).

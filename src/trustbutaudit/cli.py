@@ -11,6 +11,7 @@ import argparse
 import os
 import sys
 from datetime import date
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import cast
 
@@ -74,12 +75,20 @@ def _progress(text: str) -> None:
     print(plain(text), file=sys.stderr, flush=True)
 
 
+def _version() -> str:
+    try:
+        return version("trustbutaudit")
+    except PackageNotFoundError:  # running from a source tree that is not installed
+        return "unknown"
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="trustbutaudit",
         description="Audits a repository for leaked secrets, risky packages and code, "
         "and personal data reaching logs or AI models.",
     )
+    p.add_argument("--version", action="version", version=f"trustbutaudit {_version()}")
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
 
     def common(sp: argparse.ArgumentParser) -> None:

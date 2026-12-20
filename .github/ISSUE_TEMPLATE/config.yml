@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem in trustbutaudit
+    url: https://github.com/sudheerprince/trustbutaudit/security/advisories/new
+    about: Report privately, not as a public issue.
+  - name: Question or idea
+    url: https://github.com/sudheerprince/trustbutaudit/discussions
+    about: Ask, share how you use it, or suggest a direction.

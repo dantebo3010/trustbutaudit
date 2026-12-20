@@ -1,0 +1,26 @@
+name: Wrong finding (false positive)
+description: A finding that is not a real problem.
+labels: [false-positive]
+body:
+  - type: markdown
+    attributes:
+      value: Never paste a real secret or real personal data. Replace values with fakes.
+  - type: input
+    id: check
+    attributes:
+      label: Check id (for example PD001, BANDIT-B602, SECRET)
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Smallest code that triggers it
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is not a problem
+    validations:
+      required: true
